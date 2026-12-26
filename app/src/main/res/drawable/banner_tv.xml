@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Banner de Android TV (320 x 180): cresta blanca sobre amanecer pastel. Solo vectorial. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+
+    <path
+        android:fillColor="#DCEBF7"
+        android:pathData="M0,0h320v180h-320z" />
+
+    <!-- mar al amanecer -->
+    <path
+        android:fillColor="#DCD4F2"
+        android:pathData="M0,132 C40,114 80,150 120,132 S200,114 240,132 S300,146 320,132 L320,180 L0,180 Z" />
+    <path
+        android:fillColor="#F6D9E2"
+        android:pathData="M0,148 C40,132 80,164 120,148 S200,132 240,148 S300,160 320,148 L320,180 L0,180 Z" />
+
+    <!-- crestas blancas -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M0,132 C40,114 80,150 120,132 S200,114 240,132 S300,146 320,132"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="3" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M0,148 C40,132 80,164 120,148 S200,132 240,148 S300,160 320,148"
+        android:strokeColor="#FBE7D6"
+        android:strokeLineCap="round"
+        android:strokeWidth="3" />
+
+    <!-- S -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M120,50 C120,40 94,38 94,52 C94,68 120,70 120,86 C120,100 92,98 92,88"
+        android:strokeColor="#1D2456"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="8" />
+    <!-- O -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M142,68 a20,28 0 1,0 40,0 a20,28 0 1,0 -40,0"
+        android:strokeColor="#1D2456"
+        android:strokeLineCap="round"
+        android:strokeWidth="8" />
+    <!-- P -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M208,96 L208,40 L222,40 C240,40 240,70 222,70 L208,70"
+        android:strokeColor="#1D2456"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="8" />
+</vector>

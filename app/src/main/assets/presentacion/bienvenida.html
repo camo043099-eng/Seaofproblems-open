@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light"><title>Bienvenida a SOP</title>
+<style>
+:root{--ease:cubic-bezier(.22,.61,.36,1);--acento:#5B54C7;--fg:#1D2456;--fg2:#5B6B8C;--borde:rgba(29,36,86,.13);--plate:rgba(255,255,255,.72);--m:24px;--foot:124px;
+--bg:linear-gradient(180deg,#DCEBF7 0%,#DCD4F2 38%,#F6D9E2 74%,#FBE7D6 100%)}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{display:flex;justify-content:center;background:#DCEBF7;color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
+.app{position:relative;width:100%;max-width:480px;height:100vh;height:100dvh;background:var(--bg);overflow:hidden;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.track{display:flex;height:100%;transition:transform .5s var(--ease);will-change:transform}
+.track.drag{transition:none}
+.slide{flex:0 0 100%;width:100%;height:100%;overflow:hidden}
+.in{height:100%;display:flex;flex-direction:column;padding:calc(52px + env(safe-area-inset-top,0px)) var(--m) calc(var(--foot) + env(safe-area-inset-bottom,0px))}
+.tag{align-self:flex-start;display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border:1px solid var(--borde);border-radius:3px;background:#E2DBF7;font-size:11px;line-height:1;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--fg);box-shadow:0 2px 6px rgba(29,36,86,.08)}
+.tag::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--acento)}
+.tag.m{background:#CDEBDD}.tag.p{background:#FBE3D3}
+.scene{flex:none;margin:18px 0 24px;height:min(36vh,240px);border-radius:4px;overflow:hidden;background:var(--plate);border:1px solid var(--borde);backdrop-filter:blur(12px);box-shadow:-4px 6px 14px rgba(29,36,86,.08),4px 6px 14px rgba(29,36,86,.08),0 10px 24px rgba(29,36,86,.06)}
+.scene svg{display:block;width:100%;height:100%;fill:none;stroke:var(--fg);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+h1{font-size:28px;line-height:1.15;font-weight:700;letter-spacing:-.015em;margin-bottom:10px;color:var(--fg)}
+p{font-size:17px;line-height:1.45;color:var(--fg2);max-width:30em}
+p b{color:var(--fg);font-weight:700}
+.foot{position:absolute;z-index:5;left:0;right:0;bottom:0;height:calc(var(--foot) + env(safe-area-inset-bottom,0px));padding:0 var(--m) calc(20px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;justify-content:flex-end;gap:14px;background:linear-gradient(180deg,rgba(251,231,214,0),rgba(251,231,214,.85) 35%,#FBE7D6)}
+.dots{display:flex;gap:8px;justify-content:center;align-items:center;height:10px}
+.dots i{height:6px;width:6px;border-radius:50%;background:rgba(29,36,86,.2);transition:transform .3s var(--ease),background .3s var(--ease)}
+.dots i.a{background:var(--acento);transform:scale(1.35)}
+.cta{height:52px;width:100%;border:1px solid var(--borde);border-radius:4px;background:#FFFFFF;color:var(--fg);font-family:inherit;font-size:17px;font-weight:700;line-height:1;cursor:pointer;box-shadow:-3px 5px 12px rgba(29,36,86,.10),3px 5px 12px rgba(29,36,86,.10),0 8px 20px rgba(29,36,86,.07);transition:transform .2s var(--ease)}
+.cta:active{transform:scale(.985)}
+.cta span{display:inline-block}
+.skip{position:absolute;z-index:6;top:calc(8px + env(safe-area-inset-top,0px));right:calc(var(--m) - 8px);min-height:44px;min-width:44px;padding:0 12px;border:0;background:none;color:var(--fg2);font-family:inherit;font-size:15px;font-weight:600;cursor:pointer}
+.end{position:absolute;inset:0;z-index:9;display:none;flex-direction:column;align-items:flex-start;justify-content:center;gap:22px;padding:var(--m);background:var(--bg)}
+.app.done .end{display:flex}
+.end button{height:48px;padding:0 24px;border:1px solid var(--borde);border-radius:4px;background:#FFFFFF;color:var(--fg);font-family:inherit;font-size:15px;font-weight:600;cursor:pointer}
+button:focus-visible{outline:3px solid var(--acento);outline-offset:2px}
+@media (min-width:800px) and (min-aspect-ratio:3/2){
+.app{max-width:none}
+:root{--m:64px;--foot:110px}
+.in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-auto-rows:min-content;align-content:center;column-gap:48px;padding:calc(32px + env(safe-area-inset-top,0px)) var(--m) calc(var(--foot) + 16px)}
+.in>*{grid-column:1}
+.in>.scene{grid-column:2;grid-row:1 / span 6;align-self:center;height:min(58vh,300px);margin:0}
+h1{font-size:32px;margin-bottom:12px}
+p{font-size:18px;max-width:26em}
+.cta{width:min(340px,100%);height:52px;font-size:18px}
+.foot{align-items:center}
+.skip{top:16px;right:var(--m);font-size:16px}
+}
+@keyframes sw{from{transform:translateX(-30px)}to{transform:translateX(30px)}}
+.on .sw{animation:sw 10s var(--ease) infinite alternate}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<div class="app" id="app">
+<button class="skip" id="skip" type="button">Saltar</button>
+<div class="track" id="track">
+<section class="slide"><div class="in"><span class="tag">Hola</span><div class="scene"><svg viewBox="0 0 320 220" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#DCEBF7"/><stop offset="100%" stop-color="#DCD4F2"/></linearGradient></defs><rect x="0" y="0" width="320" height="220" fill="url(#sky)" stroke="none"/><g class="sw"><path d="M-80 156 q40 -14 80 0 t80 0 t80 0 t80 0 t80 0 t80 0 V240H-80Z" fill="rgba(255,255,255,.55)" stroke="#FFFFFF" stroke-width="2"/></g><path d="M98 118 C118 68 178 48 214 80 C190 80 176 94 184 114 C162 110 144 126 154 142 C126 146 106 134 98 118 Z" fill="#FFFFFF" stroke="none"/></svg></div><h1>Bienvenido</h1><p>Un lugar tranquilo, claro y <b>hecho a tu ritmo</b> para mirar y escuchar sin ruido.</p></div></section>
+<section class="slide"><div class="in"><span class="tag m">Privacidad</span><div class="scene"><svg viewBox="0 0 320 220" aria-hidden="true"><rect x="110" y="88" width="100" height="72" rx="4"/><path d="M132 88V68a28 28 0 0 1 56 0v20"/><circle cx="160" cy="124" r="8" fill="#5B54C7" stroke="none"/></svg></div><h1>Lo que nunca va a cambiar</h1><p><b>Sin anuncios</b>, <b>sin cuentas obligatorias</b>, <b>sin rastreo</b>. Tu música y tus datos viven en tu teléfono.</p></div></section>
+<section class="slide"><div class="in"><span class="tag">Dos modos</span><div class="scene"><svg viewBox="0 0 320 220" aria-hidden="true"><circle cx="120" cy="108" r="32"/><path d="M111 93L134 108L111 123Z" fill="#1D2456"/><circle cx="200" cy="108" r="32" stroke="#5B54C7"/><path d="M190 121a7 7 0 1 0 14 0a7 7 0 1 0 -14 0M204 121V96l12 5" stroke="#5B54C7"/></svg></div><h1>Dos modos, una app</h1><p><b>Videos</b> para mirar y <b>Música</b> para escuchar; tu audio sigue sonando <b>con la pantalla apagada</b>.</p></div></section>
+<section class="slide"><div class="in"><span class="tag p">Sin internet</span><div class="scene"><svg viewBox="0 0 320 220" aria-hidden="true"><rect x="128" y="48" width="64" height="106" rx="4"/><path d="M160 76V110M146 98L160 112L174 98" stroke="#5B54C7"/><path d="M144 134H176" stroke="#5B54C7"/></svg></div><h1>Lo que suena, se queda</h1><p>Lo que escuchas <b>se guarda solo</b> en tu celular y después suena <b>sin internet</b>.</p></div></section>
+<section class="slide"><div class="in"><span class="tag">Tus listas</span><div class="scene"><svg viewBox="0 0 320 220" aria-hidden="true"><rect x="85" y="52" width="150" height="28" rx="4"/><rect x="85" y="88" width="150" height="28" rx="4" stroke="#5B54C7"/><rect x="85" y="124" width="150" height="28" rx="4"/><path d="M100 66H172M100 102H184M100 138H166"/></svg></div><h1>Tus listas, tu orden</h1><p>Crea tus listas, <b>ordénalas arrastrando</b> y decide <b>qué suena a continuación</b>.</p></div></section>
+<section class="slide"><div class="in"><span class="tag m">Descargas</span><div class="scene"><svg viewBox="0 0 320 220" aria-hidden="true"><rect x="64" y="120" width="192" height="10" rx="3" stroke="none" fill="rgba(29,36,86,.15)"/><rect x="64" y="120" width="136" height="10" rx="3" stroke="none" fill="#5B54C7"/><path d="M160 54V96M146 84L160 98L174 84"/></svg></div><h1>Descargas que no se rinden</h1><p>Si una descarga se corta, <b>sigue sola</b> donde iba, <b>sin empezar de cero</b>.</p></div></section>
+<section class="slide"><div class="in"><span class="tag">Listo</span><div class="scene"><svg viewBox="0 0 320 220" aria-hidden="true"><circle cx="160" cy="108" r="32"/><path d="M146 108L156 118L176 96" stroke="#5B54C7" stroke-width="3.5"/></svg></div><h1>Todo listo</h1><p>Ya puedes empezar; si algún día olvidas algo, en tu Perfil está <b>«Cómo funciona»</b>.</p></div></section>
+</div>
+<div class="foot"><div class="dots" id="dots" aria-hidden="true"></div><button class="cta" id="cta" type="button"><span></span></button></div>
+<div class="end"><h1>Presentación cerrada</h1><button id="again" type="button">Volver a ver</button></div>
+</div>
+<script>
+window.LABELS=['Siguiente','Siguiente','Siguiente','Siguiente','Siguiente','Siguiente','Empezar'];window.DONE_EVENT="sop-bienvenida";
+(function(){
+var d=document,q=function(s){return d.querySelector(s)},
+app=q('#app'),track=q('#track'),slides=[].slice.call(d.querySelectorAll('.slide')),n=slides.length,
+cta=q('#cta'),lbl=q('#cta span'),dots=q('#dots'),i=0;
+for(var k=0;k<n;k++)dots.appendChild(d.createElement('i'));
+function go(j){
+ i=Math.max(0,Math.min(n-1,j));
+ track.style.transform='translate3d('+(-i*100)+'%,0,0)';
+ for(var s=0;s<n;s++){
+  slides[s].classList.toggle('on',s===i);
+  slides[s].setAttribute('aria-hidden',s===i?'false':'true');
+  dots.children[s].className=s===i?'a':'';
+ }
+ lbl.textContent=window.LABELS[i];
+}
+function finish(){
+ app.classList.add('done');
+ try{if(parent!==window)parent.postMessage({type:window.DONE_EVENT,done:true},'*')}catch(e){}try{if(window.SOPApp)SOPApp.termino()}catch(e){}
+}
+cta.onclick=function(){i>=n-1?finish():go(i+1)};
+q('#skip').onclick=function(){try{if(window.SOPApp)SOPApp.salto()}catch(e){}finish()};
+q('#again').onclick=function(){app.classList.remove('done');go(0)};
+d.addEventListener('keydown',function(e){if(e.key==='ArrowRight')go(i+1);else if(e.key==='ArrowLeft')go(i-1)});
+var sx=0,sy=0,dx=0,drag=false,lock=0,pid=null;
+app.addEventListener('pointerdown',function(e){if(e.target.closest('button'))return;drag=true;lock=0;dx=0;sx=e.clientX;sy=e.clientY;pid=e.pointerId;});
+app.addEventListener('pointermove',function(e){
+ if(!drag||e.pointerId!==pid)return;
+ var mx=e.clientX-sx,my=e.clientY-sy;
+ if(!lock){if(Math.abs(mx)<8&&Math.abs(my)<8)return;lock=Math.abs(mx)>Math.abs(my)?1:2;}
+ if(lock!==1)return;
+ dx=mx;if((i===0&&dx>0)||(i===n-1&&dx<0))dx*=.25;
+ track.className='track drag';track.style.transform='translate3d(calc('+(-i*100)+'% + '+dx+'px),0,0)';
+});
+function up(){if(!drag)return;drag=false;track.className='track';go(lock===1&&dx<-50?i+1:lock===1&&dx>50?i-1:i);}
+app.addEventListener('pointerup',up);app.addEventListener('pointercancel',up);
+go(0);
+})();
+</script></body></html>

@@ -1,0 +1,235 @@
+package app.seaofproblems.plus
+
+import android.content.Intent
+import android.content.SharedPreferences
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.widget.*
+import androidx.media3.common.Player
+import app.seaofproblems.*
+import app.seaofproblems.plus.arquitectura.*
+
+internal fun calidadEntrada(mime: String?, hz: Int, bitsSegundo: Int): String {
+    val codec = when (mime) {
+        "audio/mp4a-latm", "audio/aac" -> "AAC"
+        "audio/mpeg" -> "MP3"
+        "audio/flac" -> "FLAC"
+        "audio/opus" -> "Opus"
+        "audio/vorbis" -> "Vorbis"
+        "audio/raw" -> "PCM"
+        "audio/ac3" -> "AC-3"
+        else -> null
+    }
+    return listOfNotNull(codec, hz.takeIf { it > 0 }?.let { AnalizadorFlacLab.formatearFrecuencia(it) },
+        bitsSegundo.takeIf { it >= 1000 }?.let { "${it / 1000} kbps" })
+        .joinToString(" · ").ifEmpty { "Calidad por comprobar" }
+}
+
+@androidx.media3.common.util.UnstableApi
+object MandosPlus : ControlesPlus {
+    override fun letra(act: MainActivity, motor: Player, portada: ImageView, reducir: Boolean,
+                       datos: () -> EstadoLetraPlus?, traducir: () -> Unit, ajustar: (Double) -> Unit) {
+        LetraInmersiva(act, motor, portada, reducir, datos, traducir, ajustar).abrir()
+    }
+
+    override fun completar(act: MainActivity, artistas: List<String>, red: Boolean, listo: (Map<String, List<ItemLista>>) -> Unit) =
+        CatalogoPlus.cargar(act, artistas, red, listo)
+
+    override fun dock(barra: LinearLayout, activo: Int, plegado: Boolean, reducir: Boolean, foto: android.graphics.drawable.Drawable?, elegir: (Int) -> Unit) =
+        InicioPlus.dock(barra, activo, plegado, reducir, foto, elegir)
+
+    override fun portada(act: MainActivity, tipo: String, lista: List<ItemLista>, cargar: (ImageView, ItemLista) -> Unit,
+        elegir: (ItemLista) -> Unit, buscar: (String) -> Unit) = InicioPlus.portada(act, tipo, lista, cargar, elegir, buscar)
+
+    override fun modo(motor: Player, id: String, solo: Boolean) {
+        val objetivo = if (solo) ModoVistaDosEnUno.SOLO_MUSICA else ModoVistaDosEnUno.VIDEO
+        val plan = ModoDosEnUnoControl.planificarCambio(id, objetivo, motor.currentPosition, true, false)
+        ModoDosEnUnoControl.aplicarEnReproductor(motor, plan)
+    }
+
+    override fun resolver(act: MainActivity, item: ItemLista, listo: (String?) -> Unit) =
+        FuenteRemota.resolver(act, item, listo)
+
+    override fun descargar(act: MainActivity, item: ItemLista?) {
+        val pedido = Intent("app.seaofproblems.plus.GUARDAR")
+        val candidatos = act.packageManager.queryIntentActivities(pedido, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
+            .filter { it.activityInfo.exported && it.activityInfo.packageName != act.packageName }
+        val enlace = item?.url?.let(android.net.Uri::parse)
+        if (candidatos.size != 1 || enlace?.scheme != "https" || enlace.queryParameterNames.any { it != "v" }) {
+            val aviso = when {
+                candidatos.isEmpty() -> "Instala una extensión compatible para guardar canciones o videos."
+                candidatos.size > 1 -> "Deja activa una sola extensión de descarga."
+                else -> "Esta pista no admite descarga con la extensión instalada."
+            }
+            DialogoCasa(act).setTitle("Descargas").setMessage(aviso).setPositiveButton("Entendido", null).show()
+            return
+        }
+        val destino = candidatos.single().activityInfo
+        DialogoCasa(act).setTitle("Guardar en el teléfono")
+            .setMessage("La extensión instalada recibirá el enlace de esta pista. Continúa solo si confías en ella.")
+            .setPositiveButton("Continuar") { _, _ ->
+                runCatching {
+                    act.startActivity(pedido.setClassName(destino.packageName, destino.name)
+                        .putExtra(Intent.EXTRA_TEXT, enlace.toString()))
+                }.onFailure { Toast.makeText(act, "No se pudo abrir la extensión.", Toast.LENGTH_LONG).show() }
+            }.setNegativeButton("Cancelar", null).show()
+    }
+
+    override fun ecualizador(act: MainActivity, prefs: SharedPreferences, avanzado: () -> Unit) = with(act) {
+        val eq = Ecualizador
+        fun px(n: Int) = (resources.displayMetrics.density * n).toInt()
+        fun etiqueta(s: String) = TextView(act).apply {
+            text = s
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setTextColor(getColor(R.color.mar_texto))
+            setTypeface(null, Typeface.BOLD)
+        }
+        val raiz = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+        val acento = getColor(R.color.mar_acento)
+        val activar = androidx.appcompat.widget.SwitchCompat(act).apply {
+            text = "Ecualizador   ·   " + eq.nombreRuta()
+            setTextColor(getColor(R.color.mar_texto))
+            minHeight = px(48)
+            isChecked = eq.encendido
+            thumbTintList = android.content.res.ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(acento, getColor(R.color.mar_texto_suave))
+            )
+            trackTintList = android.content.res.ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf((acento and 0x00FFFFFF) or 0x66000000, getColor(R.color.mar_borde))
+            )
+            setOnCheckedChangeListener { _, valor -> eq.encender(valor, prefs) }
+        }
+        raiz.addView(activar)
+        val curva = CurvaEqVista(act, getColor(R.color.mar_acento), getColor(R.color.mar_texto_suave))
+        raiz.addView(curva, -1, px(112))
+        val margen = etiqueta("")
+        raiz.addView(margen, -1, px(48))
+        fun respuesta(): FloatArray = EqAvanzado.calcularCurvaRespuesta(
+            doubleArrayOf(), floatArrayOf(), 0.0, eq.grave, eq.tfG, eq.agudo, eq.tfA, EqAvanzado.bassBoost,
+            filtrosExtra = eq.filtrosActuales().take(Ecualizador.MAX_FILTROS).map {
+                Triple(when(it.t) { 1 -> "LSC"; 2 -> "HSC"; else -> "PK" }, doubleArrayOf(it.f, it.q), it.g)
+            })
+        fun actualizar() {
+            val forma = respuesta()
+            val db = eq.preamp.toFloat()
+            curva.actualizar(FloatArray(forma.size) { if (eq.encendido) forma[it] + db else 0f })
+            margen.text = if (eq.encendido) "Previo %.1f dB · Ajustar margen".format(db) else "Sin ecualización"
+        }
+        margen.setOnClickListener {
+            val previo = -((respuesta().maxOrNull() ?: 0f).coerceAtLeast(0f) + 1f).coerceAtMost(24f)
+            eq.cambiar(prefs) { eq.preamp = previo.toDouble() }
+            activar.isChecked = true
+            actualizar()
+        }
+        activar.setOnCheckedChangeListener { _, valor -> eq.encender(valor, prefs); actualizar() }
+        raiz.addView(UiCasa.interruptor(act, "Perfil por salida", "Auriculares, altavoz y dispositivos externos", eq.porSalida) {
+            eq.ponerPorSalida(it, prefs)
+        })
+        val modos = LinearLayout(act)
+        raiz.addView(modos)
+        val perfiles = LinearLayout(act)
+        raiz.addView(HorizontalScrollView(act).apply { addView(perfiles); isHorizontalScrollBarEnabled = false })
+        val bandas = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+        raiz.addView(bandas)
+        fun pintar() {
+            modos.removeAllViews()
+            listOf("Dynamic", "Manual", "PEQ").forEachIndexed { index, titulo ->
+                val seleccionado = when (index) { 0 -> EqAvanzado.realceAutoBitrate; 1 -> eq.modo != "param" && !EqAvanzado.realceAutoBitrate; else -> eq.modo == "param" }
+                modos.addView(etiqueta(titulo).apply {
+                    if (seleccionado) setTextColor(getColor(R.color.mar_acento))
+                    setOnClickListener {
+                        EqAvanzado.realceAutoBitrate = index == 0
+                        eq.cambiar(prefs) {
+                            if (index == 2 && eq.filtros.isEmpty()) eq.filtros = eq.filtrosDelGrafico().toMutableList()
+                            eq.modo = if (index == 2) "param" else "grafico"
+                        }
+                        eq.guardarAvanzado(prefs)
+                        activar.isChecked = true
+                        pintar()
+                    }
+                }, LinearLayout.LayoutParams(0, px(48), 1f))
+            }
+            actualizar()
+            bandas.removeAllViews()
+            perfiles.removeAllViews()
+            eq.PRESETS.keys.forEach { nombre ->
+                perfiles.addView(etiqueta(nombre).apply {
+                    setPadding(px(14), px(10), px(14), px(10))
+                    background = GradientDrawable().apply {
+                        cornerRadius = px(22).toFloat()
+                        setColor(getColor(if (eq.preset == nombre) R.color.pastel_menta else R.color.mar_superficie))
+                        setStroke(px(1), getColor(R.color.mar_borde))
+                    }
+                    setOnClickListener { EqAvanzado.realceAutoBitrate = false; eq.guardarAvanzado(prefs); eq.usarPreset(nombre, prefs); activar.isChecked = true; pintar() }
+                }, LinearLayout.LayoutParams(-2, px(48)).apply { marginEnd = px(6) })
+            }
+            if (eq.modo == "param") {
+                eq.filtros.take(Ecualizador.MAX_FILTROS).forEachIndexed { i, filtro ->
+                    bandas.addView(UiCasa.accion(act, "%.0f Hz".format(filtro.f), "%.1f dB · Q %.2f".format(filtro.g, filtro.q)) {
+                        val editor = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+                        fun campo(titulo: String, valor: Double): EditText {
+                            editor.addView(etiqueta(titulo))
+                            return EditText(act).apply {
+                                setSingleLine()
+                                setText(valor.toString())
+                                inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+                                editor.addView(this)
+                            }
+                        }
+                        val hz = campo("Frecuencia · 20–20000 Hz", filtro.f)
+                        val gain = campo("Ganancia · −12 a 12 dB", filtro.g)
+                        val q = campo("Q · 0,1 a 12", filtro.q)
+                        fun EditText.valor() = text.toString().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
+                        val hoja = DialogoCasa(act).setTitle("Filtro ${i + 1}").setView(editor)
+                        hoja.setPositiveButtonSinCerrar("Aplicar") {
+                            val a = hz.valor(); val b = gain.valor(); val c = q.valor()
+                            if (a == null || a !in 20.0..20000.0 || b == null || b !in -12.0..12.0 || c == null || c !in 0.1..12.0 || eq.filtros.getOrNull(i) != filtro) {
+                                Toast.makeText(act, "Revisa los límites del filtro.", Toast.LENGTH_SHORT).show()
+                            } else {
+                                eq.cambiar(prefs) { eq.filtros[i] = filtro.copy(f = a, g = b, q = c) }
+                                activar.isChecked = true
+                                hoja.dismiss()
+                                pintar()
+                            }
+                        }.setNegativeButton("Cancelar", null).show()
+                    })
+                }
+                return
+            }
+            if (EqAvanzado.realceAutoBitrate) bandas.addView(UiCasa.texto(act, "El realce se adapta a la tasa de bits disponible. La curva estima los filtros a 48 kHz."))
+            val valores = eq.gananciasActuales()
+            eq.etiquetasBandas().forEachIndexed { i, hz ->
+                val fila = LinearLayout(act).apply { gravity = Gravity.CENTER_VERTICAL }
+                val db = etiqueta("${valores[i].toInt()} dB")
+                fila.addView(etiqueta(hz), px(56), -2)
+                fila.addView(SeekBar(act).apply {
+                    contentDescription = "Frecuencia $hz"
+                    max = 24
+                    progress = valores[i].toInt() + 12
+                    setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                        override fun onStartTrackingTouch(b: SeekBar) { activar.isChecked = true }
+                        override fun onStopTrackingTouch(b: SeekBar) {}
+                        override fun onProgressChanged(b: SeekBar, v: Int, usuario: Boolean) {
+                            if (!usuario) return
+                            eq.ponerBanda(i, (v - 12).toFloat(), prefs)
+                            actualizar()
+                            db.text = "${v - 12} dB"
+                            for (k in 0 until perfiles.childCount)
+                                (perfiles.getChildAt(k).background as GradientDrawable).setColor(getColor(R.color.mar_superficie))
+                        }
+                    })
+                }, LinearLayout.LayoutParams(0, px(48), 1f))
+                fila.addView(db, px(60), -2)
+                bandas.addView(fila)
+            }
+        }
+        pintar()
+        DialogoCasa(act).setTitle("Sonido").setView(raiz)
+            .setPositiveButton("Listo", null).setNeutralButton("Avanzado") { _, _ -> avanzado() }.show()
+        Unit
+    }
+}

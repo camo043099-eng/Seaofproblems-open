@@ -1,0 +1,64 @@
+{
+  "lockupViewModel": {
+    "contentImage": {
+      "thumbnailViewModel": {
+        "image": {
+          "sources": [
+            {
+              "url": "https://example.invalid/img",
+              "width": 168,
+              "height": 94
+            },
+            {
+              "url": "https://example.invalid/img",
+              "width": 336,
+              "height": 188
+            }
+          ]
+        },
+        "overlays": [
+          {}
+        ]
+      }
+    },
+    "metadata": {
+      "lockupMetadataViewModel": {
+        "title": {
+          "content": "Ejemplo"
+        },
+        "image": {},
+        "metadata": {
+          "contentMetadataViewModel": {
+            "metadataRows": [
+              {
+                "metadataParts": [
+                  {
+                    "text": {
+                      "content": "Ejemplo"
+                    }
+                  }
+                ]
+              },
+              {
+                "metadataParts": [
+                  {
+                    "text": {
+                      "content": "Ejemplo"
+                    }
+                  },
+                  {
+                    "text": {
+                      "content": "Ejemplo"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    "contentId": "XXXXXXXXXXX",
+    "contentType": "LOCKUP_CONTENT_TYPE_VIDEO"
+  }
+}

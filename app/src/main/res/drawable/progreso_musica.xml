@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pista fina y redondeada, como YouTube Music: 3 dp centrados, no estirados a toda la altura de la barra -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@android:id/background"
+        android:gravity="center_vertical"
+        android:height="3dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/mar_borde" />
+            <corners android:radius="1.5dp" />
+        </shape>
+    </item>
+    <item
+        android:id="@android:id/progress"
+        android:gravity="center_vertical"
+        android:height="3dp">
+        <clip>
+            <shape android:shape="rectangle">
+                <solid android:color="@color/mar_acento" />
+                <corners android:radius="1.5dp" />
+            </shape>
+        </clip>
+    </item>
+</layer-list>

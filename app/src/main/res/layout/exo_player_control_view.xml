@@ -1,0 +1,249 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Controles como YouTube: arriba CC y tuerca (y "˅" en pantalla completa), centro solo anterior · play/pausa · siguiente,
+     abajo el tiempo a la izquierda, pantalla completa a la derecha y la barra fina pegada al borde inferior. -->
+<merge xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <View
+        android:id="@id/exo_controls_background"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="@color/exo_black_opacity_60" />
+
+    <LinearLayout
+        android:id="@+id/barra_superior_ctl"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:gravity="center_vertical"
+        android:layoutDirection="ltr"
+        android:orientation="horizontal"
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp">
+
+        <ImageButton
+            android:id="@+id/exo_salir_fs"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Salir de pantalla completa"
+            android:padding="8dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_mus_abajo"
+            android:visibility="gone" />
+
+        <ImageButton
+            android:id="@+id/exo_canal_tv"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="10dp"
+            android:background="@drawable/fondo_circulo_oscuro"
+            android:contentDescription="Canal"
+            android:padding="0dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_nav_perfil"
+            android:tint="@android:color/white"
+            android:visibility="gone"
+            android:clipToOutline="true" />
+
+        <ImageButton
+            android:id="@+id/exo_seguir_tv"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="10dp"
+            android:background="@drawable/fondo_circulo_oscuro"
+            android:contentDescription="Seguir canal"
+            android:padding="11dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_op_agregar"
+            android:tint="@android:color/white"
+            android:visibility="gone" />
+
+        <ImageButton
+            android:id="@+id/exo_desc_tv"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="10dp"
+            android:background="@drawable/fondo_circulo_oscuro"
+            android:contentDescription="Descripción"
+            android:padding="11dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_op_lista"
+            android:tint="@android:color/white"
+            android:visibility="gone" />
+
+        <ImageButton
+            android:id="@+id/exo_like_tv"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="10dp"
+            android:background="@drawable/fondo_circulo_oscuro"
+            android:contentDescription="Me gusta"
+            android:padding="11dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_social_like"
+            android:tint="@android:color/white"
+            android:visibility="gone" />
+
+        <ImageButton
+            android:id="@+id/exo_coment_tv"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="10dp"
+            android:background="@drawable/fondo_circulo_oscuro"
+            android:contentDescription="Comentarios"
+            android:padding="11dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_social_comentario"
+            android:tint="@android:color/white"
+            android:visibility="gone" />
+
+        <ImageButton
+            android:id="@+id/exo_guardar_tv"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="10dp"
+            android:background="@drawable/fondo_circulo_oscuro"
+            android:contentDescription="Guardar"
+            android:padding="11dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_op_cola"
+            android:tint="@android:color/white"
+            android:visibility="gone" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <ImageButton
+            android:id="@+id/exo_chat_propio"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Chat en vivo"
+            android:padding="10dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_social_comentario"
+            android:tint="@android:color/white"
+            android:visibility="gone" />
+
+        <ImageButton
+            android:id="@+id/exo_cc_propio"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Subtítulos"
+            android:padding="10dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/exo_ic_subtitle_on"
+            android:visibility="gone" />
+
+        <ImageButton
+            android:id="@id/exo_settings"
+            style="@style/ExoStyledControls.Button.Bottom.Settings" />
+    </LinearLayout>
+
+    <app.seaofproblems.CentroTransporte
+        android:id="@id/exo_center_controls"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:background="@android:color/transparent"
+        android:clipToPadding="false"
+        android:gravity="center"
+        android:layoutDirection="ltr"
+        android:padding="@dimen/exo_styled_controls_padding">
+
+        <ImageButton
+            android:id="@id/exo_prev"
+            style="@style/ExoStyledControls.Button.Center.Previous" />
+
+        <ImageButton
+            android:id="@id/exo_play_pause"
+            style="@style/ExoStyledControls.Button.Center.PlayPause" />
+
+        <ImageButton
+            android:id="@id/exo_next"
+            style="@style/ExoStyledControls.Button.Center.Next" />
+    </app.seaofproblems.CentroTransporte>
+
+    <FrameLayout
+        android:id="@id/exo_bottom_bar"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:layout_gravity="bottom"
+        android:layout_marginBottom="18dp"
+        android:background="@android:color/transparent"
+        android:layoutDirection="ltr">
+
+        <LinearLayout
+            android:id="@id/exo_time"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical|start"
+            android:importantForAccessibility="noHideDescendants"
+            android:layoutDirection="ltr"
+            android:paddingStart="@dimen/exo_styled_bottom_bar_time_padding"
+            android:paddingEnd="@dimen/exo_styled_bottom_bar_time_padding">
+
+            <TextView
+                android:id="@id/exo_position"
+                style="@style/ExoStyledControls.TimeText.Position" />
+
+            <TextView style="@style/ExoStyledControls.TimeText.Separator" />
+
+            <TextView
+                android:id="@id/exo_duration"
+                style="@style/ExoStyledControls.TimeText.Duration" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/exo_directo_propio"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical|start"
+            android:background="?attr/selectableItemBackground"
+            android:contentDescription="Ir al directo"
+            android:paddingStart="@dimen/exo_styled_bottom_bar_time_padding"
+            android:paddingTop="8dp"
+            android:paddingEnd="@dimen/exo_styled_bottom_bar_time_padding"
+            android:paddingBottom="8dp"
+            android:textColor="@android:color/white"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@id/exo_basic_controls"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical|end"
+            android:layoutDirection="ltr">
+
+            <ImageButton
+                android:id="@id/exo_fullscreen"
+                style="@style/ExoStyledControls.Button.Bottom.FullScreen" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <View
+        android:id="@id/exo_progress_placeholder"
+        android:layout_width="match_parent"
+        android:layout_height="12dp"
+        android:layout_gravity="bottom" />
+
+    <LinearLayout
+        android:id="@id/exo_minimal_controls"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_marginBottom="@dimen/exo_styled_minimal_controls_margin_bottom"
+        android:gravity="center_vertical"
+        android:layoutDirection="ltr"
+        android:orientation="horizontal">
+
+        <ImageButton
+            android:id="@id/exo_minimal_fullscreen"
+            style="@style/ExoStyledControls.Button.Bottom.FullScreen" />
+    </LinearLayout>
+</merge>

@@ -1,0 +1,202 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- «Tu música local»: leer la música del aparato (Android 13+: solo audio; antes, el almacenamiento) -->
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- Pieza V (solo teléfono al pulsar «Escanear el QR de la TV»): sin cámara sigue instalándose en TV y tablets -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Canal «Ahora suena» en el menú de Android TV (WidgetMusica, solo TV + AVANZADO): sin WRITE_EPG_DATA el
+         TvProvider rechaza crear/actualizar el canal y su tarjeta, y la fila nunca aparece. En teléfono estos
+         permisos no existen y se ignoran. -->
+    <uses-permission android:name="com.android.providers.tv.permission.READ_EPG_DATA" />
+    <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
+
+    <!-- Televisor: sin pantalla táctil ni Leanback obligatorios (el mismo APK sigue siendo de teléfono) -->
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+
+    <queries>
+        <intent><action android:name="app.seaofproblems.plus.GUARDAR" /></intent>
+    </queries>
+    <application android:usesCleartextTraffic="true"
+        android:name=".SeaofproblemsApp"
+        android:allowBackup="true"
+        android:banner="@drawable/banner_tv"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Seaofproblems">
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:supportsPictureInPicture="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- Televisor: la app aparece en la fila de apps de Android TV -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:host="youtube.com" />
+                <data android:host="www.youtube.com" />
+                <data android:host="m.youtube.com" />
+                <data android:host="music.youtube.com" />
+                <data android:host="youtu.be" />
+            </intent-filter>
+
+            <!-- Parte 26h: receptor de «Consola del hijo»: seaofproblems://para?url=…&de=…&nota=… -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="seaofproblems" android:host="para" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <!-- TV nueva (diseno/tv-nueva/DISENO.md): la interfaz web de TV con el script de SOP. Solo TV. Mientras se construye
+             se abre desde los Ajustes de la TV de siempre (sección «TV nueva») y Atrás vuelve a ella: el lanzador de la TV
+             muestra una sola entrada por app, así que una segunda entrada no aparece en un aparato real. -->
+        <activity
+            android:name=".TvActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection"
+            android:enableOnBackInvokedCallback="false"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Seaofproblems"
+            tools:targetApi="33">
+            <!-- Enlace profundo del canal/tarjeta «Ahora suena» y del widget TV: seaofproblems://tv-musica -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="seaofproblems" android:host="tv-musica" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="app.seaofproblems.ABRIR_MUSICA_TV" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- TV nueva, pieza T3: el reproductor de TV (la única pantalla nativa de la TV nueva). Suena en ReproductorService. -->
+        <activity
+            android:name=".TvAjustesActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection"
+            android:enableOnBackInvokedCallback="false"
+            android:exported="false"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.Seaofproblems"
+            tools:targetApi="33" />
+
+        <activity
+            android:name=".TvReproductorActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection"
+            android:enableOnBackInvokedCallback="false"
+            android:exported="false"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.Seaofproblems"
+            tools:targetApi="33" />
+
+        <!-- Enlaces de SoundCloud: deshabilitado; SeaofproblemsApp lo activa solo donde la compuerta del descargador está abierta -->
+        
+
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+
+        <service
+            android:name=".ReproductorService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback"
+            android:stopWithTask="false">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaLibraryService" />
+                <action android:name="androidx.media3.session.MediaSessionService" />
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+        </service>
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+        <activity
+            android:name=".DirectoEsperaActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Seaofproblems" />
+        <activity
+            android:name=".VincularTvActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden"
+            android:exported="false"
+            android:label="Vincular una pantalla"
+            android:theme="@style/Theme.Seaofproblems"
+            android:windowSoftInputMode="adjustResize" />
+        <receiver
+            android:name=".RecordatorioDirectoReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".SyncCancelarReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".WidgetMusica"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_musica_info" />
+        </receiver>
+        <service
+            android:name=".ServicioDescargas"
+            android:exported="false"
+            android:foregroundServiceType="dataSync"
+            android:stopWithTask="false" />
+        <activity android:name="app.seaofproblems.plus.SopPlusActivity"
+            android:exported="false" android:label="@string/app_name" android:windowSoftInputMode="adjustResize" />
+    </application>
+
+</manifest>

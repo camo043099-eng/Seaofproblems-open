@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:paddingHorizontal="14dp"
+    android:paddingVertical="6dp">
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/tarjetaFila"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/fondo_fila"
+        android:paddingBottom="10dp">
+
+        <app.seaofproblems.PortadaInicio
+            android:id="@+id/ivMiniatura"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:clipToOutline="true"
+            android:contentDescription="@null"
+            android:scaleType="centerCrop"
+            app:layout_constraintDimensionRatio="16:9"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <FrameLayout
+            android:id="@+id/capaPrevia"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            app:layout_constraintDimensionRatio="16:9"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <ProgressBar
+            android:id="@+id/barraVisto"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="0dp"
+            android:layout_height="3dp"
+            android:max="1000"
+            android:progressDrawable="@drawable/progreso_hist"
+            android:visibility="gone"
+            app:layout_constraintBottom_toBottomOf="@id/ivMiniatura"
+            app:layout_constraintEnd_toEndOf="@id/ivMiniatura"
+            app:layout_constraintStart_toStartOf="@id/ivMiniatura" />
+
+        <TextView
+            android:id="@+id/tvDuracion"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_margin="8dp"
+            android:background="@drawable/fondo_duracion"
+            android:paddingHorizontal="6dp"
+            android:paddingVertical="2dp"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp"
+            app:layout_constraintBottom_toBottomOf="@id/ivMiniatura"
+            app:layout_constraintEnd_toEndOf="@id/ivMiniatura" />
+
+        <ImageView
+            android:id="@+id/ivAvatar"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="12dp"
+            android:layout_marginTop="10dp"
+            android:contentDescription="@null"
+            android:scaleType="centerCrop"
+            android:visibility="gone"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/ivMiniatura" />
+
+        <ImageView
+            android:id="@+id/btnMenuFila"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginEnd="4dp"
+            android:contentDescription="Más acciones"
+            android:padding="10dp"
+            android:src="@drawable/ic_op_tres_puntos"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/ivMiniatura"
+            app:tint="@color/mar_texto_suave" />
+
+        <TextView
+            android:id="@+id/tvTitulo"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_marginTop="10dp"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:textColor="@color/mar_texto"
+            android:textSize="17sp"
+            android:textStyle="bold"
+            app:layout_constraintEnd_toStartOf="@id/btnMenuFila"
+            app:layout_constraintStart_toEndOf="@id/ivAvatar"
+            app:layout_constraintTop_toBottomOf="@id/ivMiniatura"
+            app:layout_goneMarginStart="12dp" />
+
+        <TextView
+            android:id="@+id/tvCanal"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/mar_texto_suave"
+            android:textSize="13sp"
+            app:layout_constraintEnd_toStartOf="@id/btnMenuFila"
+            app:layout_constraintStart_toStartOf="@id/tvTitulo"
+            app:layout_constraintTop_toBottomOf="@id/tvTitulo" />
+
+        <LinearLayout
+            android:id="@+id/filaPrevia"
+            android:layout_width="wrap_content"
+            android:layout_height="44dp"
+            android:orientation="horizontal"
+            android:visibility="gone"
+            app:layout_constraintStart_toStartOf="@id/tvTitulo"
+            app:layout_constraintTop_toBottomOf="@id/tvCanal">
+
+            <ImageView
+                android:id="@+id/btnPreviaLike"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:contentDescription="Me gusta"
+                android:padding="10dp"
+                android:src="@drawable/ic_social_like" />
+
+            <ImageView
+                android:id="@+id/btnPreviaCom"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:contentDescription="Comentar"
+                android:padding="10dp"
+                android:src="@drawable/ic_social_comentario" />
+
+            <ImageView
+                android:id="@+id/btnPreviaGuardar"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:contentDescription="Guardar"
+                android:padding="10dp"
+                android:src="@drawable/ic_fav_contorno" />
+        </LinearLayout>
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+</FrameLayout>

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+    <!-- Paleta unificada: pastel amanecer (cielo -> lila -> rosa -> durazno) -->
+    <color name="amanecer_cielo">#F4F9FF</color>
+    <color name="amanecer_lila">#EBF2FF</color>
+    <color name="amanecer_rosa">#F4F1FC</color>
+    <color name="amanecer_durazno">#F7FAFE</color>
+
+    <color name="mar_fondo">#F2F6FC</color>
+    <color name="mar_superficie">#FFFFFF</color>
+    <color name="mar_elevada">#FFFFFF</color>
+    <color name="mar_borde">#D3DFEE</color>
+    <color name="mar_texto">#132844</color>
+    <color name="mar_texto_suave">#465F7C</color>
+
+    <!-- Acento mínimo (solo onda reproducida, punto activo y progreso/foco) -->
+    <color name="mar_acento">#135AB8</color>
+    <color name="mar_acento_claro">#146497</color>
+    <color name="mar_sobre_acento">#FFFFFF</color>
+
+    <!-- Chips pastel suaves -->
+    <color name="pastel_menta">#DBF5F0</color>
+    <color name="pastel_lila">#E6EAFE</color>
+    <color name="pastel_durazno">#FFE7DB</color>
+    <color name="pastel_crema">#FFF2D8</color>
+
+    <!-- Cristal empañado claro (velo lechoso blanco y borde fino) -->
+    <color name="mar_cristal">#FFFFFFFF</color>
+    <color name="mar_vidrio">#FFF8FBFF</color>
+    <color name="mar_brillo">#FFFFFF</color>
+    <color name="mar_filo">#CDDCEC</color>
+</resources>

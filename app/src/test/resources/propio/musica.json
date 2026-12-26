@@ -1,0 +1,72 @@
+{
+  "musicResponsiveListItemRenderer": {
+    "thumbnail": {
+      "musicThumbnailRenderer": {
+        "thumbnail": {
+          "thumbnails": [
+            {
+              "url": "https://example.invalid/img",
+              "width": 60,
+              "height": 60
+            },
+            {
+              "url": "https://example.invalid/img",
+              "width": 120,
+              "height": 120
+            }
+          ]
+        }
+      }
+    },
+    "flexColumns": [
+      {
+        "musicResponsiveListItemFlexColumnRenderer": {
+          "text": {
+            "runs": [
+              {
+                "text": "Ejemplo"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "musicResponsiveListItemFlexColumnRenderer": {
+          "text": {
+            "runs": [
+              {
+                "text": "Ejemplo"
+              },
+              {
+                "text": "Ejemplo"
+              },
+              {
+                "text": "Ejemplo"
+              },
+              {
+                "text": "Ejemplo"
+              },
+              {
+                "text": "3:31"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "musicResponsiveListItemFlexColumnRenderer": {
+          "text": {
+            "runs": [
+              {
+                "text": "Ejemplo"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "playlistItemData": {
+      "videoId": "XXXXXXXXXXX"
+    }
+  }
+}

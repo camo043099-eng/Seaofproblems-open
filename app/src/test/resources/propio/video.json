@@ -1,0 +1,36 @@
+{
+  "videoRenderer": {
+    "videoId": "XXXXXXXXXXX",
+    "thumbnail": {
+      "thumbnails": [
+        {
+          "url": "https://example.invalid/img",
+          "width": 360,
+          "height": 202
+        },
+        {
+          "url": "https://example.invalid/img",
+          "width": 720,
+          "height": 404
+        }
+      ]
+    },
+    "title": {
+      "runs": [
+        {
+          "text": "Ejemplo"
+        }
+      ]
+    },
+    "lengthText": {
+      "simpleText": "10:35"
+    },
+    "ownerText": {
+      "runs": [
+        {
+          "text": "Ejemplo"
+        }
+      ]
+    }
+  }
+}

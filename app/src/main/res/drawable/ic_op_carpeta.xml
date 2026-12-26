@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Carpeta en línea redondeada (Tu música local: carpetas agregadas) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="@color/white"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M3.5,7.3a1.8,1.8 0 0 1 1.8,-1.8h3.9l2,2h7.5a1.8,1.8 0 0 1 1.8,1.8v8.2a1.8,1.8 0 0 1 -1.8,1.8H5.3a1.8,1.8 0 0 1 -1.8,-1.8z" />
+</vector>

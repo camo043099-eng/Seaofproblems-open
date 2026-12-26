@@ -1,0 +1,18 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="Base.Theme.Seaofproblems" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/mar_acento</item>
+        <item name="colorOnPrimary">@color/mar_sobre_acento</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
+        <item name="android:windowBackground">@color/amanecer_cielo</item>
+        <item name="android:colorBackground">@color/mar_fondo</item>
+        <item name="colorSurface">@color/mar_superficie</item>
+        <item name="colorOnSurface">@color/mar_texto</item>
+        <item name="colorOnSurfaceVariant">@color/mar_texto_suave</item>
+        <item name="colorOnBackground">@color/mar_texto</item>
+        <item name="colorOutline">@color/mar_borde</item>
+        <item name="colorSurfaceContainer">@color/mar_superficie</item>
+        <item name="colorSurfaceContainerHigh">@color/mar_elevada</item>
+    </style>
+</resources>

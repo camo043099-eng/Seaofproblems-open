@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tema Gris oscuro: grises neutros, texto claro, acento lila suave -->
+    <color name="amanecer_cielo">#172D50</color>
+    <color name="amanecer_lila">#1C3156</color>
+    <color name="amanecer_rosa">#172741</color>
+    <color name="amanecer_durazno">#101930</color>
+
+    <color name="mar_fondo">#101930</color>
+    <color name="mar_superficie">#182642</color>
+    <color name="mar_elevada">#203252</color>
+    <color name="mar_borde">#405D82</color>
+    <color name="mar_texto">#F5F9FF</color>
+    <color name="mar_texto_suave">#C4D4ED</color>
+
+    <color name="mar_acento">#81DEFF</color>
+    <color name="mar_acento_claro">#BFEFFF</color>
+    <color name="mar_sobre_acento">#092140</color>
+
+    <color name="pastel_menta">#164051</color>
+    <color name="pastel_lila">#30385C</color>
+    <color name="pastel_durazno">#403454</color>
+    <color name="pastel_crema">#233959</color>
+
+    <color name="mar_cristal">#FA182642</color>
+    <color name="mar_vidrio">#FA182642</color>
+    <color name="mar_brillo">#475F80</color>
+    <color name="mar_filo">#456186</color>
+</resources>

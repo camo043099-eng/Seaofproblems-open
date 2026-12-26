@@ -1,0 +1,36 @@
+# Créditos
+
+## SOP Open
+
+Código propio del proyecto SOP, distribuido bajo [GNU GPL versión 3](LICENSE). Los componentes de terceros conservan sus licencias y atribuciones.
+
+## Referencias de arquitectura e interacción
+
+| Proyecto | Autor o comunidad | Licencia del repositorio consultado | Aspectos estudiados |
+| --- | --- | --- | --- |
+| [BitChord](https://github.com/kushagrasinghx/BitChord) | kushagrasinghx y colaboradores | GPL-3.0 | Fuentes, selección de grabación, ruta de señal y letras |
+| [UMtify](https://github.com/UjjalMallik/UMtify) | UjjalMallik y colaboradores | GPL-3.0 | Gestión de extensiones, portada, navegación y transiciones |
+| [ReChord](https://github.com/dabestakoh/ReChord) | dabestakoh y colaboradores | GPL-3.0 | Módulos, sincronización y presentación del reproductor |
+| [Morphe](https://github.com/MorpheApp/morphe-patches) (fork de [ReVanced](https://github.com/ReVanced/revanced-patches)) | Proyecto Morphe y ReVanced | GPL-3.0 ([NOTICE §7](avisos/Morphe-NOTICE.txt)) | Tabla experimental de clientes InnerTube, construcción de peticiones y `visitorData` por cliente (`LabRutasClientes.kt`). No se usa la marca Morphe como nombre del proyecto ni se incluye MicroG ni APKs parcheados |
+
+Las implementaciones de estas interacciones en SOP son propias. Los proyectos anteriores se estudiaron sin incorporar su código, iconos, shaders, pruebas ni paquetes de extensiones. También se estudió el [complemento de audio para BitChord](https://github.com/RaulKong878/bitchord-lossless-extension) de RaulKong878. La referencia a un proyecto no implica afiliación ni respaldo.
+
+## Dependencias
+
+El [módulo Android](app/build.gradle.kts) y el [catálogo de versiones](gradle/libs.versions.toml) indican los componentes y versiones solicitados. Entre ellos están AndroidX, Media3, Material, NewPipeExtractor, OkHttp, Kuromoji e IPADIC, LAME, Google ML Kit, JUnit y JSON-java. Gradle incluye su propio wrapper.
+
+Esta lista identifica dependencias directas. Antes de distribuir binarios se debe completar el inventario de dependencias transitivas, revisar los términos aplicables a los servicios y los recursos de pronunciación y adjuntar los avisos que correspondan.
+
+
+## Diccionarios de pronunciación
+
+El [generador](tools/gen_pron.py) selecciona lecturas por carácter, normaliza los tonos del mandarín y extrae lecturas de palabras que difieren de la lectura individual. Los resultados están en [assets/pron](app/src/main/assets/pron). Las tablas de datos mantienen las condiciones de sus fuentes.
+
+| Tabla | Datos transformados | Atribución y licencia de referencia |
+| --- | --- | --- |
+| `zh_c.txt` | Lecturas individuales en mandarín y cantonés | [Unihan de Unicode, Inc.](https://www.unicode.org/charts/unihan.html), [Unicode License v3](https://www.unicode.org/license.txt) y [Rime Cantonese](https://github.com/CanCLID/rime-cantonese) de CanCLID, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `zh_w.txt` | Palabras y tonos en mandarín | Colaboradores de [CC-CEDICT](https://www.mdbg.net/chinese/dictionary?page=cc-cedict), continuación de CEDICT de Paul Denisowski. Adaptación bajo [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| `yue_w.txt` | Palabras cantonesas en jyutping | [CanCLID y colaboradores de Rime Cantonese](https://github.com/CanCLID/rime-cantonese), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+
+Se incluye un [aviso de Unicode v3](avisos/Unicode-3.0.txt). Las versiones exactas de los tres diccionarios de entrada deben cotejarse antes de la distribución. Para regenerar las tablas, prepara los archivos indicados en la cabecera del generador y ejecuta `python tools/gen_pron.py entradas salida` en una carpeta de trabajo independiente.
+
