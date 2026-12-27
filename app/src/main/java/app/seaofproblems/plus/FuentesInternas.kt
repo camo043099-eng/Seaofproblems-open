@@ -216,6 +216,13 @@ object FuentesInternas {
         Regex("""(?i)\s*[\[(]\s*(?:official (?:music )?(?:audio|video)|lyrics?|lyric video|video oficial|audio oficial)\s*[\])]\s*$"""), ""
     ))
 
+    internal fun tokensArtista(s: String): Set<String> =
+        s.removeSuffix(" - Topic").removeSuffix("VEVO")
+            .split(Regex("""(?i)\s*[,;/]\s*|\s+(?:y|and|&|x|feat\.?|ft\.?|featuring)\s+"""))
+            .map { norm(it) }
+            .filter { it.length >= 2 }
+            .toSet()
+
     internal fun coincidePista(
         tituloBuscado: String,
         artistaBuscado: String,
@@ -225,15 +232,15 @@ object FuentesInternas {
         candDurSeg: Long?
     ): Boolean {
         fun artista(s: String) = norm(s.trim().removeSuffix(" - Topic").removeSuffix("VEVO"))
-        fun creditos(texto: String) = texto.split(Regex("""(?i)\s*[,;]\s*|\s+(?:y|&|feat\.?|ft\.?)\s+"""))
-            .map { artista(it) }.filter { it.isNotBlank() }.toSet()
+        fun creditos(texto: String) = tokensArtista(texto)
         val autor = artista(artistaBuscado)
         val candidato = artista(candArtista)
         if (autor != candidato) {
             val pedidos = creditos(artistaBuscado)
             val obtenidos = creditos(candArtista)
             val comunes = pedidos.intersect(obtenidos)
-            if (comunes.size < 2 || (comunes != pedidos && comunes != obtenidos)) return false
+            if (comunes.isEmpty()) return false
+            if (comunes.size < 2 && pedidos.size >= 2 && obtenidos.size >= 2) return false
         }
         val ref = Grabacion(tituloNormalizado(tituloBuscado), autor, durBuscadaSeg)
         return ref.coincide(Grabacion(tituloNormalizado(candTitulo), autor, candDurSeg ?: return false))
