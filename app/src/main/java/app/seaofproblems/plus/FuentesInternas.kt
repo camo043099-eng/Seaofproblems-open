@@ -43,9 +43,27 @@ object FuentesInternas {
     const val ID_ARCHIVE = "internet_archive"
     const val ID_JAMENDO = "jamendo"
     const val ID_WEBDAV = "webdav"
+    const val ID_QOBUZ = "qobuz"
+    const val ID_LOSSLESS = "lossless_flac"
+    const val ID_JIOSAAVN = "jiosaavn"
     const val ID_YT_MUSIC = "youtube_music"
 
-    private val ORDEN_DEFECTO = listOf(ID_WEBDAV, ID_ARCHIVE, ID_JAMENDO, ID_YT_MUSIC)
+    private val ORDEN_DEFECTO = listOf(ID_WEBDAV, ID_ARCHIVE, ID_JAMENDO, ID_QOBUZ, ID_LOSSLESS, ID_JIOSAAVN, ID_YT_MUSIC)
+
+    /** Mapea el ID interno al enum de FuentesCalidad (7 fuentes del experimento). */
+    fun fuenteCalidadDe(id: String): FuenteCalidad? = when (id) {
+        ID_ARCHIVE -> FuenteCalidad.INTERNET_ARCHIVE
+        ID_JAMENDO -> FuenteCalidad.JAMENDO
+        ID_WEBDAV -> FuenteCalidad.WEBDAV_PERSONAL
+        ID_QOBUZ -> FuenteCalidad.QOBUZ_EXPERIMENTO
+        ID_LOSSLESS -> FuenteCalidad.LOSSLESS_EXPERIMENTO
+        ID_JIOSAAVN -> FuenteCalidad.JIOSAAVN_EXPERIMENTO
+        ID_YT_MUSIC -> FuenteCalidad.YOUTUBE_MUSIC_BASE
+        else -> null
+    }
+
+    /** Verifica si la fuente está habilitada por el registro FuentesExperimento. */
+    fun activaEnExperimento(id: String): Boolean = FuentesExperimento.estaActiva(id)
 
     private data class Salud(val fallos: Int = 0, val hastaMs: Long = 0L)
     private val salud = ConcurrentHashMap<String, Salud>()
@@ -109,18 +127,24 @@ object FuentesInternas {
         val p = prefs(ctx)
         val jamId = p.getString(KEY_JAMENDO_ID, "").orEmpty().isNotBlank()
         val davUrl = p.getString(KEY_WEBDAV_URL, "").orEmpty().startsWith("https://")
-        val internas = orden(ctx).map { id ->
+        return orden(ctx).map { id ->
             val s = salud[id]
             val cuar = s != null && s.hastaMs > ahora
+            val enExp = activaEnExperimento(id)
             when (id) {
                 ID_ARCHIVE -> EstadoFuenteInterna(
-                    id, "Internet Archive", true, !cuar,
-                    if (cuar) "En cuarentena temporal por fallos" else "Activa · FLAC/WAV público sin cuenta",
+                    id, "Internet Archive", enExp, enExp && !cuar,
+                    when {
+                        !enExp -> "Desactivada en experimento"
+                        cuar -> "En cuarentena temporal por fallos"
+                        else -> "Activa · FLAC/WAV público sin cuenta"
+                    },
                     s?.fallos ?: 0, s?.hastaMs ?: 0L
                 )
                 ID_JAMENDO -> EstadoFuenteInterna(
-                    id, "Jamendo", jamId, jamId && !cuar,
+                    id, "Jamendo", enExp && jamId, enExp && jamId && !cuar,
                     when {
+                        !enExp -> "Desactivada en experimento"
                         !jamId -> "Requiere tu clave propia de API (sin clave incluida)"
                         cuar -> "En cuarentena temporal por fallos"
                         else -> "Activa · API oficial con clave propia"
@@ -128,26 +152,36 @@ object FuentesInternas {
                     s?.fallos ?: 0, s?.hastaMs ?: 0L
                 )
                 ID_WEBDAV -> EstadoFuenteInterna(
-                    id, "WebDAV personal", davUrl, davUrl && !cuar,
+                    id, "WebDAV personal", enExp && davUrl, enExp && davUrl && !cuar,
                     when {
+                        !enExp -> "Desactivada en experimento"
                         !davUrl -> "Sin servidor HTTPS configurado"
                         cuar -> "En cuarentena temporal por fallos"
                         else -> "Activa · Tu biblioteca personal HTTPS"
                     },
                     s?.fallos ?: 0, s?.hastaMs ?: 0L
                 )
+                ID_QOBUZ -> EstadoFuenteInterna(
+                    ID_QOBUZ, "Qobuz (experimento)", enExp, false,
+                    if (enExp) "En experimento: sin proveedor propio ni proxy verificado" else "No incluida: depende de proxy de tercero sin licencia",
+                    s?.fallos ?: 0, s?.hastaMs ?: 0L
+                )
+                ID_LOSSLESS -> EstadoFuenteInterna(
+                    ID_LOSSLESS, "Lossless FLAC (experimento)", enExp, false,
+                    if (enExp) "En experimento: sin mirrors verificados todavía" else "No incluida: comodín hosts \"*\" y proxies no verificados",
+                    s?.fallos ?: 0, s?.hastaMs ?: 0L
+                )
+                ID_JIOSAAVN -> EstadoFuenteInterna(
+                    ID_JIOSAAVN, "JioSaavn (experimento)", enExp, false,
+                    if (enExp) "En experimento: solo AAC pendiente de reemplazo propio" else "No incluida: solo AAC (no FLAC) y descifrado no autorizado",
+                    s?.fallos ?: 0, s?.hastaMs ?: 0L
+                )
                 else -> EstadoFuenteInterna(
-                    ID_YT_MUSIC, "Catálogo base", true, true,
+                    ID_YT_MUSIC, "Catálogo base", enExp, enExp,
                     "Siempre activo · Arranque rápido Opus/AAC"
                 )
             }
         }
-        val noIncluidas = listOf(
-            EstadoFuenteInterna("qobuz", "Qobuz sin cuenta", false, false, "No incluida: depende de proxy de tercero sin licencia"),
-            EstadoFuenteInterna("lossless_flac", "Lossless FLAC (mirrors)", false, false, "No incluida: comodín hosts \"*\" y proxies no verificados"),
-            EstadoFuenteInterna("jiosaavn", "JioSaavn", false, false, "No incluida: solo AAC (no FLAC) y descifrado no autorizado")
-        )
-        return internas + noIncluidas
     }
 
     /**
@@ -201,6 +235,7 @@ object FuentesInternas {
         val motivos = ArrayList<String>()
         for (id in orden(ctx)) {
             if (id == ID_YT_MUSIC) continue
+            if (!activaEnExperimento(id)) continue
             if (enCuarentena(id)) {
                 motivos += "$id en cuarentena"
                 continue
@@ -233,6 +268,9 @@ object FuentesInternas {
                     if (url.startsWith("https://")) {
                         motivos += "WebDAV sin coincidencia automática"
                     }
+                }
+                ID_QOBUZ, ID_LOSSLESS, ID_JIOSAAVN -> {
+                    motivos += "$id pendiente de adaptador propio verificado"
                 }
             }
         }

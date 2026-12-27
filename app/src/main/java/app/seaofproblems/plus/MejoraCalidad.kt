@@ -205,9 +205,14 @@ object MejoraCalidad {
         if (rep.fase != FaseMejora.PENDIENTE && rep.fase != FaseMejora.MEJORADA) return original
         val flujo = rep.flujo ?: return original
         val edad = System.currentTimeMillis() - rep.marcaMs
-        val activa = FuentesInternas.estadoTodas(ctx).any { it.id == flujo.fuenteId && it.activa && it.disponible }
+        val activa = FuentesExperimento.estaActiva(flujo.fuenteId) &&
+            FuentesInternas.estadoTodas(ctx).any { it.id == flujo.fuenteId && it.activa && it.disponible }
+        val fuenteEnum = FuentesInternas.fuenteCalidadDe(flujo.fuenteId)
+        val candidatoValido = fuenteEnum == null || !flujo.esFlacReal || FuentesCalidad.esFlacVerificado(
+            CandidatoCalidad(fuenteEnum, flujo.url, flujo.codec, flujo.bitsPorMuestra, flujo.frecuenciaHz)
+        )
         val red = !sinRed && (!esRedMedida(ctx) || FuentesInternas.permitirEnDatos(ctx))
-        if (!permiteInicio(posicion, edad, activa, red) || id in vetadas) {
+        if (!candidatoValido || !permiteInicio(posicion, edad, activa, red) || id in vetadas) {
             reportes.remove(id, rep)
             return original
         }

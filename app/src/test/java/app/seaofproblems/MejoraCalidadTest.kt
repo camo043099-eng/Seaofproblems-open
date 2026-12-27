@@ -92,4 +92,22 @@ class MejoraCalidadTest {
         assertFalse(MejoraCalidad.debeBuscar("https://youtube.com/watch?v=abc", true, false, "audio/opus", false, false, false, true, false).first)
         assertTrue(MejoraCalidad.debeBuscar("https://youtube.com/watch?v=abc", true, false, "audio/opus", false, false, false, true, true).first)
     }
+
+    @Test fun sieteFuentesExperimentoConectadas() {
+        val activas = app.seaofproblems.plus.FuentesExperimento.activas
+        assertEquals(7, activas.size)
+        assertEquals(7, app.seaofproblems.plus.FuentesCalidad.ordenInterno.size)
+        for (id in activas) {
+            assertTrue(FuentesInternas.activaEnExperimento(id))
+            assertNotNull("Falta mapeo para $id", FuentesInternas.fuenteCalidadDe(id))
+        }
+        val flacOk = app.seaofproblems.plus.CandidatoCalidad(
+            app.seaofproblems.plus.FuenteCalidad.INTERNET_ARCHIVE,
+            "https://archive.org/download/demo/song.flac",
+            "flac", 16, 44100
+        )
+        assertTrue(app.seaofproblems.plus.FuentesCalidad.esFlacVerificado(flacOk))
+        assertFalse(app.seaofproblems.plus.FuentesCalidad.esFlacVerificado(flacOk.copy(urlHttps = "http://archive.org/a.flac")))
+        assertFalse(app.seaofproblems.plus.FuentesCalidad.esFlacVerificado(flacOk.copy(bits = 8)))
+    }
 }
