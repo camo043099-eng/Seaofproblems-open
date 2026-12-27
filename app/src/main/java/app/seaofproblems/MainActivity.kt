@@ -1600,25 +1600,20 @@ class MainActivity : AppCompatActivity() {
             findViewById<ImageView?>(R.id.ivLogo)?.setColorFilter(colorDe(R.color.mar_acento))
             findViewById<LinearLayout?>(R.id.barraMarca)?.let { barra ->
                 if (barra.findViewWithTag<View>("pill_sop_plus") == null) {
-                    val pill = TextView(this).apply {
+                    val pill = ImageView(this).apply {
                         tag = "pill_sop_plus"
-                        text = "Solo Música"
-                        textSize = 12f
-                        setTypeface(null, android.graphics.Typeface.BOLD)
-                        setTextColor(colorDe(R.color.mar_acento))
-                        setPadding(dp(12), dp(6), dp(12), dp(6))
-                        background = android.graphics.drawable.GradientDrawable().apply {
-                            setColor(colorDe(R.color.pastel_menta))
-                            cornerRadius = dp(18).toFloat()
-                            setStroke(maxOf(1, dp(1)), colorDe(R.color.mar_borde))
-                        }
-                        minHeight = dp(34)
-                        gravity = android.view.Gravity.CENTER
+                        setImageResource(R.drawable.ic_op_audio)
+                        setColorFilter(colorDe(R.color.mar_acento))
+                        setPadding(dp(11), dp(11), dp(11), dp(11))
                         contentDescription = "Cambiar a Solo Música"
-                        setOnClickListener { irASeccion("inicio", !modoMusica) }
+                        setOnClickListener {
+                            etBuscar.setText("")
+                            ultimaBusquedaTexto = ""
+                            irASeccion("inicio", !modoMusica)
+                        }
                     }
                     val idx = (barra.indexOfChild(findViewById(R.id.ivLogo)) + 1).coerceAtLeast(1)
-                    barra.addView(pill, idx, LinearLayout.LayoutParams(-2, dp(34)).apply {
+                    barra.addView(pill, idx, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
                         marginStart = dp(10)
                         gravity = android.view.Gravity.CENTER_VERTICAL
                     })
@@ -1809,7 +1804,7 @@ class MainActivity : AppCompatActivity() {
         tvPerfilInicial = findViewById(R.id.tvPerfilInicial)
         actualizarPerfilUI()
 
-        findViewById<View>(R.id.btnLupa).setOnClickListener { mostrarBusqueda(true) }
+        findViewById<View>(R.id.btnLupa).visibility = View.GONE
         findViewById<View>(R.id.btnReconocer).setOnClickListener { tocarReconocer() }
         findViewById<View>(R.id.btnReconocerBusqueda).setOnClickListener { tocarReconocer() }
         actualizarBotonReconocer()
@@ -2514,8 +2509,6 @@ class MainActivity : AppCompatActivity() {
             }.start()
             return
         }
-        // Al cambiar de pista a mano, si la anterior iba ya por el 95 % o más, cuenta como escuchada entera
-        player?.let { pl -> val ant = itemActual; if (ant != null && ant.url != item.url && ant.esMusica && pl.currentMediaItem?.localConfiguration != null) descargaInteligente(ant, pl.currentPosition, pl.duration) }
         guardarOrigenTv()
         ocultarCanalPorRepro()
         detenerPrevia()
@@ -6408,13 +6401,6 @@ class MainActivity : AppCompatActivity() {
         col.addView(UiCasa.accion(this, "Flow (favoritos + descubrimientos)", null, false, "Radio mezclada sin repetir artista seguido") {
             hoja.dismiss(); iniciarFlowAvanzado()
         })
-        col.addView(UiCasa.accion(this, "Respaldo musical offline", null, false, "Activa descarga inteligente y prepara tu música sin red") {
-            val d = Descargador.getInstance(this)
-            d.fijarInteligenteActiva(true)
-            val favs = getFavoritos().filter { it.esMusica && it.url.startsWith("http") }.take(10)
-            favs.forEach { try { descargaInteligente(it, 1L, 1L) } catch (_: Throwable) {} }
-            android.widget.Toast.makeText(this, "Respaldo offline activo (${favs.size} canciones en revisión)", android.widget.Toast.LENGTH_LONG).show()
-        })
         col.addView(UiCasa.accion(this, "Varias colas guardadas", null, false, "Guarda, carga y borra colas con nombre") {
             hoja.dismiss(); mostrarColasGuardadasDialog {}
         })
@@ -8681,43 +8667,6 @@ class MainActivity : AppCompatActivity() {
         resultView.text = "Reproducción automática: " + if (nuevo) "Sí" else "No"
     }
 
-    // ---------- Descarga inteligente de música: una canción oída entera se baja sola para oírla sin conexión ----------
-    private val inteligenteEnVuelo: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
-
-    private fun descargaInteligente(item: ItemLista?, posMs: Long, durMs: Long) {
-        if (item == null || esTv || !Descargador.compuertaAbierta) return
-        if (!item.esMusica || item.esShortMarca || enShorts) return                       // un video no cuenta, aunque esté sonando
-        if (!item.url.startsWith("http") || item.url.startsWith("sinconexion")) return
-        val des = Descargador.getInstance(this)
-        if (!des.inteligenteActiva()) return
-        if (des.inteligenteSoloWifi() && !esWifi()) return
-        val pid = perfilActivo.id
-        val nombre = nombreArchivoLimpio(item.titulo, item.canal)
-        // Fin real del stream (durMs == 1 con posMs == 1) o posición >= 95 % de la duración
-        val finReal = posMs == 1L && durMs == 1L
-        val durSeg = if (item.duracionSeg > 0) item.duracionSeg else if (finReal) 0L else durMs / 1000
-        if (!finReal && (durMs <= 0L || durMs == androidx.media3.common.C.TIME_UNSET || posMs < durMs * 95 / 100)) return
-        if (des.yaTieneAudio(nombre, pid, durSeg, item.url)) return                       // «ya la tienes»: manual o inteligente
-        if (!inteligenteEnVuelo.add(item.url)) return
-        val ctx = applicationContext
-        Thread {
-            try {
-                val info = obtenerInfo(item.url, fase = "descarga")
-                val audio = info.audioStreams?.filter { it.format == org.schabi.newpipe.extractor.MediaFormat.M4A && it.isUrl && it.content.isNotBlank() }?.maxByOrNull { it.averageBitrate }
-                    ?: return@Thread
-                val dur = if (info.duration > 0) info.duration else durSeg
-                if (des.yaTieneAudio(nombre, pid, dur, item.url)) return@Thread
-                val necesario = dur * 245_000L / 8
-                if (!des.liberarParaInteligente(pid, necesario) { u -> SinConexion.vecesEscuchada(ctx, pid, u) }) return@Thread
-                des.agregarDescarga(nombre, audio.content, null, "MP3", "mp3", pid, item.miniaturaUrl, "MP3", item.url, Descargador.idDe(audio), duracionSeg = dur, inteligente = true)
-                // Mismo almacén sin conexión de «Guardadas» y del carro: si lo que sonó no quedó ya guardado, se guarda ahora
-                if (SinConexion.activo(ctx, pid) && SinConexion.buscar(ctx, pid, item.url) == null)
-                    SinConexion.guardar(ctx, pid, SinConexion.Candidata(item.url, item.titulo, item.canal, item.miniaturaUrl, dur, 0.0))
-            } catch (_: Throwable) {
-            } finally { inteligenteEnVuelo.remove(item.url) }
-        }.start()
-    }
-
     // ---------- Sin pausa entre canciones (gapless): la siguiente pista se resuelve y se pone en la cola real del reproductor ANTES de que acabe la actual ----------
     private var gaplessEnCola: String? = null      // id (url) del elemento ya añadido tras el actual
     private var gaplessAdoptado: String? = null    // id del elemento al que el reproductor pasó solo: ya suena, no se vuelve a abrir
@@ -9776,6 +9725,12 @@ class MainActivity : AppCompatActivity() {
     // ---------- Mini barra ----------
     private fun configurarMiniBarra() {
         layoutMini = findViewById(R.id.layoutMini)
+        if (!esTv) {
+            val recortar = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> actualizarRecorteSeccion() }
+            layoutMini.addOnLayoutChangeListener(recortar)
+            layoutBarra.addOnLayoutChangeListener(recortar)
+            listView.addOnLayoutChangeListener(recortar)
+        }
         layoutMini.elevation = dp(30).toFloat()   // por encima de la vista de canal (elevación 24)
         ivMini = findViewById(R.id.ivMini)
         tvMiniTitulo = findViewById(R.id.tvMiniTitulo)
@@ -12929,7 +12884,19 @@ class MainActivity : AppCompatActivity() {
     private fun actualizarRecorteSeccion() {
         if (!::listView.isInitialized || !::playerView.isInitialized) return
         val pagina = !esTv && !videoFlotante && listView.visibility == View.VISIBLE && layoutVer.visibility == View.VISIBLE
-        if (!pagina) { if (listView.clipBounds != null) listView.clipBounds = null; return }
+        if (!pagina) {
+            val borde = when {
+                esTv || !::layoutMini.isInitialized || !::layoutBarra.isInitialized -> null
+                layoutMini.visibility == View.VISIBLE -> layoutMini.top
+                layoutBarra.visibility == View.VISIBLE -> layoutBarra.top
+                else -> null
+            }
+            val limite = borde?.takeIf { it > listView.top && listView.width > 0 }?.let {
+                android.graphics.Rect(0, 0, listView.width, (it - listView.top).coerceAtMost(listView.height))
+            }
+            if (listView.clipBounds != limite) listView.clipBounds = limite
+            return
+        }
         val locP = IntArray(2); playerView.getLocationOnScreen(locP)
         val locL = IntArray(2); listView.getLocationOnScreen(locL)
         val y = (locP[1] - locL[1] + (playerView.height * playerView.scaleY).toInt()).coerceIn(0, listView.height.coerceAtLeast(0))
@@ -14452,7 +14419,6 @@ class MainActivity : AppCompatActivity() {
             // El reproductor pasó solo, sin hueco, a la pista que se había dejado preparada: la app se pone al día como al terminar una canción
             gaplessEnCola = null
             gaplessAdoptado = id
-            descargaInteligente(itemActual, 1L, 1L)
             try { player?.let { pl -> while (pl.currentMediaItemIndex > 0) pl.removeMediaItem(0) } } catch (_: Exception) {}
             alTerminarContenido()
         }
@@ -14529,7 +14495,6 @@ class MainActivity : AppCompatActivity() {
                     mensajeReanudar = null
                 }
             }
-            if (playbackState == Player.STATE_ENDED) descargaInteligente(itemActual, 1L, 1L)   // fin real del stream: escuchada entera (también cuando pasa sola a la siguiente)
             if (playbackState == Player.STATE_ENDED && pausarAlTerminar) {
                 pausarAlTerminar = false
                 temporizadorEtiqueta = null
@@ -15759,14 +15724,8 @@ class MainActivity : AppCompatActivity() {
             val escalon = if (SinConexion.activo(this, perfilActivo.id)) SinConexion.calidad(this, perfilActivo.id) else 0
             val bestAudio = (prog.ifEmpty { hlsAac.ifEmpty { hlsMp3.ifEmpty { abribles } } })
                 .let { l -> if (escalon > 0 && l === prog) SinConexion.elegirPorEscalon(l, escalon) else (l.maxByOrNull { it.averageBitrate } ?: l.maxByOrNull { it.bitrate }) }
-            // «Lo que suena, se queda»: lo que suena por flujo progresivo se va completando en la caché y pasa al almacén cifrado del perfil
-            if (bestAudio != null && bestAudio.deliveryMethod == org.schabi.newpipe.extractor.stream.DeliveryMethod.PROGRESSIVE_HTTP) {
-                SinConexion.alSonar(applicationContext, perfilActivo.id,
-                    SinConexion.Candidata(item.url, item.titulo, item.canal, item.miniaturaUrl, item.duracionSeg.takeIf { it > 0 } ?: info.duration, 0.0),
-                    bestAudio.content, Caratulas.candidatasGrandes(info.thumbnails, item.miniaturaUrl), bestAudio.format?.suffix ?: "m4a")
-            } else SinConexion.dejarDeSeguir()
-            // Lo guardado con la carátula pequeña se cura solo: con red se baja la grande y reemplaza a la chica
-            SinConexion.curarCaratula(applicationContext, perfilActivo.id, item.url, Caratulas.candidatasGrandes(info.thumbnails, item.miniaturaUrl))
+            // Reproducir no autoriza guardar una copia permanente.
+            SinConexion.dejarDeSeguir()
             motivoSinFuente = when {
                 bestAudio != null -> MotivoSinFuente.NINGUNO
                 todos.isNotEmpty() -> MotivoSinFuente.SOLO_OPUS_HLS   // solo quedaba Opus HLS: senal distinguible
@@ -16728,7 +16687,8 @@ class MainActivity : AppCompatActivity() {
             lpL.topToTop = if (ancla) ConstraintLayout.LayoutParams.UNSET else ConstraintLayout.LayoutParams.PARENT_ID
             listView.layoutParams = lpL
         }
-        listView.clipToPadding = false   // el contenido pasa por debajo del dock y, al esconderse este, llena hasta el borde (sin franja blanca)
+        listView.clipToPadding = false
+        actualizarRecorteSeccion()
         paddingPleno = if (ancla) 0 else ((pila.maxOfOrNull { it.bottom } ?: 0) - listView.top).coerceAtLeast(0)   // el padding se mide desde el borde superior de la lista (no de la ventana)
         // El relleno superior NO cambia mientras se pliega: así las filas no se mueven al esconderse la barra (era la causa de los parpadeos al subir y bajar)
         val alto = if (enShorts || enFullscreen || enPip) 0 else paddingPleno
@@ -21968,6 +21928,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun mostrarBusqueda(mostrar: Boolean) {
+        if (!mostrar && !esTv) {
+            etBuscar.setText("")
+            ultimaBusquedaTexto = ""
+        }
         ocultarSugerencias()
         layoutBusqueda.visibility = if (mostrar) View.VISIBLE else View.GONE
         ajustarDockPlus()
@@ -22817,9 +22781,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun aplicarModo() {
-        if (!esTv) findViewById<View>(R.id.barraMarca)?.findViewWithTag<TextView>("pill_sop_plus")?.apply {
-            text = if (modoMusica) "Video" else "Solo Música"
-            contentDescription = "Cambiar a $text"
+        if (!esTv) findViewById<View>(R.id.barraMarca)?.findViewWithTag<ImageView>("pill_sop_plus")?.apply {
+            setImageResource(if (modoMusica) R.drawable.ic_op_video else R.drawable.ic_op_audio)
+            contentDescription = if (modoMusica) "Cambiar a Video" else "Cambiar a Solo Música"
         }
         scrollChips.visibility = View.GONE
         resaltarChip(null)

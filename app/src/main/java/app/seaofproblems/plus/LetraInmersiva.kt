@@ -45,6 +45,7 @@ internal class LetraInmersiva(
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         tocando = ev.actionMasked != MotionEvent.ACTION_UP && ev.actionMasked != MotionEvent.ACTION_CANCEL
         ultimoToque = SystemClock.uptimeMillis()
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) mostrarControles(true)
         return super.dispatchTouchEvent(ev)
     }
     private var sonido = false
@@ -66,7 +67,6 @@ internal class LetraInmersiva(
     private val ajuste = texto(14f, true)
     private val aviso = texto(18f, true)
     private val play = icono(R.drawable.ic_mus_play, "Reproducir") { pulsar(R.id.btnMusPlay) }
-    private val vista = texto(14f, true)
     private val adaptador = Filas()
 
     private fun texto(tam: Float, negrita: Boolean = false) = TextView(act).apply {
@@ -117,13 +117,6 @@ internal class LetraInmersiva(
             }
         }
         cab.addView(rotulos, peso())
-        vista.apply {
-            background = pildora()
-            gravity = Gravity.CENTER
-            text = "Ampliar"
-            setOnClickListener { mostrarControles(controles.visibility != VISIBLE) }
-        }
-        cab.addView(vista, dp(86), dp(48))
         columna.addView(cab)
         lista.apply {
             layoutManager = gestor
@@ -212,7 +205,6 @@ internal class LetraInmersiva(
 
     private fun mostrarControles(mostrar: Boolean) {
         if (mostrar == (controles.visibility == VISIBLE)) return
-        vista.text = if (mostrar) "Ampliar" else "Controles"
         controles.visibility = if (mostrar) VISIBLE else GONE
         if (!reducir && mostrar) {
             controles.alpha = 0f
