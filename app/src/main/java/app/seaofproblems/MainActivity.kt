@@ -4311,7 +4311,7 @@ class MainActivity : AppCompatActivity() {
                     UiCasa.interruptor(this, "Vista previa solo con Wi-Fi", "Sin Wi-Fi no se reproducen vistas previas", ajustes.getBoolean("previa_solo_wifi", true)) { v ->
                         ajustes.edit().putBoolean("previa_solo_wifi", v).apply()
                     },
-                    UiCasa.interruptor(this, "Carátula con movimiento", "Un acercamiento lento en la carátula del reproductor de Música", caratulaMovimientoActiva()) { v ->
+                    UiCasa.interruptor(this, "Carátula con movimiento", "Un acercamiento breve al cambiar de canción", caratulaMovimientoActiva()) { v ->
                         ajustes.edit().putBoolean("caratula_movimiento", v).apply(); actualizarMovimientoCaratula()
                     },
                     UiCasa.accion(this, "Artistas que te gustan", artistasQueGustan().size.let { if (it == 0) "Ninguno" else "$it" }) { dialogo?.dismiss(); dialogoArtistasQueGustan() },
@@ -10434,7 +10434,11 @@ class MainActivity : AppCompatActivity() {
         CuentaGoogle.quitarObservadorSync(observadorSync)
         CuentaGoogle.alCerrarActividadEspejo()
         if (esTv && !isChangingConfigurations && !enPip && player?.currentMediaItem != null) descartarReproduccion(false)   // TV: al salir de la app no queda audio de fondo
-        animCaratula?.cancel(); animCaratula = null
+        if (::ivCaratula.isInitialized && arteAnimado != null) {
+            ivCaratula.animate().cancel()
+            ivCaratula.scaleX = 1f
+            ivCaratula.scaleY = 1f
+        }
         salioDeLaAppMs = if (abriVentanaPropia) 0L else System.currentTimeMillis()
         salidaAppMs = if (abriVentanaPropia || isChangingConfigurations) 0L else System.currentTimeMillis()
         detenerPrevia()
@@ -12628,36 +12632,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ---------- Caratula con movimiento: Ken Burns lento (solo este nivel; sin video de fondo) ----------
-    private var animCaratula: android.animation.ValueAnimator? = null
+    private var arteAnimado: String? = null
 
     private fun caratulaMovimientoActiva() = prefsDe("ajustes").getBoolean("caratula_movimiento", false)
 
     // Corre solo si el ajuste esta activo, el reproductor de Musica se ve (caratula en pantalla), la app esta al frente y no hay "reducir movimiento"
     private fun actualizarMovimientoCaratula() {
-        val m = marcoCaratula
-        val debe = estiloDisco == 0 && m != null && caratulaMovimientoActiva() && !reducirMovimiento() && scrollMusica.visibility == View.VISIBLE &&
-            scrollMusica.scrollY < dp(120) && scrollMusica.translationY == 0f && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
-        if (!debe) {
-            if (animCaratula != null) {
-                animCaratula?.cancel(); animCaratula = null
-                ivCaratula.animate().scaleX(1f).scaleY(1f).translationX(0f).translationY(0f).setDuration(300).start()
-            }
-            return
-        }
-        if (animCaratula != null) return
-        ivCaratula.pivotX = ivCaratula.width / 2f; ivCaratula.pivotY = ivCaratula.height / 2f
-        val dx = ivCaratula.width * 0.025f; val dy = ivCaratula.height * 0.02f
-        animCaratula = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 16000; repeatCount = android.animation.ValueAnimator.INFINITE; repeatMode = android.animation.ValueAnimator.REVERSE
-            interpolator = android.view.animation.AccelerateDecelerateInterpolator()
-            addUpdateListener {
-                val t = it.animatedValue as Float
-                val e = 1.08f
-                ivCaratula.scaleX = 1f + (e - 1f) * t; ivCaratula.scaleY = ivCaratula.scaleX
-                ivCaratula.translationX = -dx * t; ivCaratula.translationY = -dy * t
-            }
-            start()
-        }
+        // Una entrada por pista, incluso si se heredó el movimiento continuo del perfil anterior.
+        if (estiloDisco != 0 || !ivCaratula.isShown || player?.isPlaying != true) return
+        val clave = itemActual?.url ?: return
+        if (arteAnimado == clave) return
+        if (!caratulaMovimientoActiva() || reducirMovimiento()) return
+        arteAnimado = clave
+        ivCaratula.scaleX = .98f
+        ivCaratula.scaleY = .98f
+        ivCaratula.animate().scaleX(1f).scaleY(1f).setDuration(160).start()
     }
 
     private fun actualizarDesde() {
@@ -13363,6 +13352,8 @@ class MainActivity : AppCompatActivity() {
         if (!::tvMusAB.isInitialized) return
         val d = player?.duration?.takeIf { it > 0 && it != androidx.media3.common.C.TIME_UNSET } ?: 0L
         abUrl = if (abA >= 0L) itemActual?.url else null
+        handler.removeCallbacks(tickOnda)
+        if (abA >= 0L) handler.post(tickOnda)
         ondaMusica.marcaA = if (abA >= 0L && d > 0) abA.toFloat() / d else -1f
         ondaMusica.marcaB = if (abB >= 0L && d > 0) abB.toFloat() / d else -1f
         tvMusAB.visibility = if (abA >= 0L) View.VISIBLE else View.GONE
@@ -13376,7 +13367,7 @@ class MainActivity : AppCompatActivity() {
             if (abA >= 0L && abUrl != null && itemActual?.url != abUrl) quitarTramoAB()   // otra pista: el tramo no vale
             if (p != null && abA >= 0L && abB > abA && p.playWhenReady && p.currentMediaItem?.mediaId == abUrl && p.currentPosition >= abB) p.seekTo(abA)   // el bucle
             // tickMusica ya actualiza el progreso visible. Solo A–B precisa resolución fina.
-            handler.postDelayed(this, if (abB > abA && abA >= 0L) 100L else 1000L)
+            if (abA >= 0L) handler.postDelayed(this, if (abB > abA) 100L else 1000L)
         }
     }
 
@@ -13721,7 +13712,7 @@ class MainActivity : AppCompatActivity() {
         handler.removeCallbacks(tickMusica)
         handler.post(tickMusica)
         handler.removeCallbacks(tickOnda)
-        handler.post(tickOnda)
+        if (abA >= 0L) handler.post(tickOnda)
         handler.removeCallbacks(tickPalabra)
         if (!true || esTv) handler.post(tickPalabra)
     }
@@ -22472,7 +22463,9 @@ class MainActivity : AppCompatActivity() {
                     fila.duracionSeg > 0 && !fila.url.contains("/shorts/")
             }
         }
-        var r = l
+        // Los canales y listas conservan sus filtros explícitos.
+        var r = if (esTv || tipoBusquedaVideos == "canales" || tipoBusquedaVideos == "listas") l
+            else l.filter { !it.esCanal && !it.esMusica && it.estante == null && !esUrlLista(it.url) }
         if (tipoBusquedaVideos == "shorts") {
             r = r.filter { !it.esCanal && !it.esDirecto && it.duracionSeg in 0..90 }.map { it.copy(esShortMarca = true) }
             for (x in r) ShortsDetector.idVideo(x.url)?.let { id -> ShortsDetector.recordar(this, id, true) }
@@ -22739,8 +22732,8 @@ class MainActivity : AppCompatActivity() {
                 val filas = propia?.items(isMusic).orEmpty()
                 val pagina1 = aplicarFiltrosBusqueda(if (usarPropia) filas else items.mapNotNull { convertirResultado(it, isMusic) })
                 if (ensayoBusqueda?.preferir==false) ensayoBusqueda.comparar("buscar musica=$isMusic",filas,pagina1)
-                // El canal como resultado propio (solo en Videos): tarjeta arriba, sin abrir ningún video
-                val tarjetaCanal = if (!isMusic && !hayFiltrosExtra() && (tipoBusquedaVideos == "videos" || tipoBusquedaVideos == "todo")) canalComoResultado(service, texto) else null
+                // En móvil, los canales tienen su filtro independiente.
+                val tarjetaCanal = if (esTv && !isMusic && !hayFiltrosExtra() && (tipoBusquedaVideos == "videos" || tipoBusquedaVideos == "todo")) canalComoResultado(service, texto) else null
                 val itemListaList = CanalDeduplicador.deduplicar(
                     if (tarjetaCanal != null) listOf(tarjetaCanal) + pagina1 else pagina1,
                     esCanal = { it.esCanal },

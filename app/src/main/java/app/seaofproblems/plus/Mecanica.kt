@@ -22,12 +22,13 @@ internal class Mecanica(ctx: Context) : View(ctx) {
     var progreso = 0f
     var tono = 0xff9ce8d4.toInt()
     var girar = false
-        set(v) { if (field != v) { field = v; reloj = 0L; invalidate() } }
+        set(v) { if (field != v) { field = v; invalidate() } }
     private var tiempo = 0f
-    private var reloj = 0L
     fun sincronizar(ms: Long) {
-        tiempo = ms.coerceAtLeast(0L) * .001f
-        reloj = android.os.SystemClock.uptimeMillis()
+        if (estilo != 1 && estilo != 2 && estilo != 5) return
+        val posicion = ms.coerceAtLeast(0L) * .001f
+        if (posicion == tiempo) return
+        tiempo = posicion
         invalidate()
     }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -105,12 +106,6 @@ internal class Mecanica(ctx: Context) : View(ctx) {
     }
     override fun onDraw(c: Canvas) {
         if (width <= 0 || height <= 0) return
-        if (girar && isShown && windowVisibility == VISIBLE) {
-            val ahora = android.os.SystemClock.uptimeMillis()
-            if (reloj != 0L) tiempo += (ahora - reloj).coerceIn(0L,100L) * .001f
-            reloj = ahora
-            if (estilo != 3 && estilo != 0 && estilo != 4) postInvalidateDelayed(40)
-        }
         c.save()
         c.scale(width/1000f,width/1000f)
         when (estilo) {
