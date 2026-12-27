@@ -25,6 +25,11 @@ internal class Mecanica(ctx: Context) : View(ctx) {
         set(v) { if (field != v) { field = v; reloj = 0L; invalidate() } }
     private var tiempo = 0f
     private var reloj = 0L
+    fun sincronizar(ms: Long) {
+        tiempo = ms.coerceAtLeast(0L) * .001f
+        reloj = android.os.SystemClock.uptimeMillis()
+        invalidate()
+    }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val rect = RectF()
     private val pista = Path()

@@ -146,6 +146,21 @@ class LabRutasClientesTest {
         assertTrue(mpd.first.contains("a=1&amp;b=2"))
         assertTrue(mpd.second.contains("avc1.640028@1080p"))
 
+        val pista = parsed.audiosAdaptativos.single()
+        val ingles = pista.copy(pista = "en.3", lang = "en", nombre = "English dubbed", bitrate = 256000, predeterminada = true)
+        val esp = pista.copy(pista = "es.4", lang = "es", nombre = "Español & original")
+        val xml = LabRutasClientes.construirMpdXml(240, parsed.videosAdaptativos,
+            listOf(ingles, esp, esp.copy(bitrate = 64000)), 1080)!!.first
+        val doc = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
+            .parse(xml.byteInputStream())
+        val grupos = doc.getElementsByTagName("AdaptationSet")
+        assertEquals(3, grupos.length)
+        assertEquals("es", grupos.item(1).attributes.getNamedItem("lang").nodeValue)
+        assertEquals("en", grupos.item(2).attributes.getNamedItem("lang").nodeValue)
+        assertTrue(xml.contains("Español &amp; original"))
+        assertTrue(xml.contains("value=\"main\""))
+        assertTrue(xml.contains("value=\"dub\""))
+
         val jsonSabr = """
             {
               "playabilityStatus": {"status": "OK"},

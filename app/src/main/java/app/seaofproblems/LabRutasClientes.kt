@@ -165,7 +165,10 @@ object LabRutasClientes {
         val indexStart: Int,
         val indexEnd: Int,
         val esAudio: Boolean,
-        val lang: String?
+        val lang: String?,
+        val pista: String = "",
+        val nombre: String = "",
+        val predeterminada: Boolean = false
     )
 
     internal data class ResultadoParse(
@@ -507,7 +510,10 @@ object LabRutasClientes {
                     indexStart = idx?.optString("start")?.toIntOrNull() ?: 0,
                     indexEnd = idx?.optString("end")?.toIntOrNull() ?: 0,
                     esAudio = esAudio,
-                    lang = f.optJSONObject("audioTrack")?.optString("id")?.substringBefore('.')
+                    lang = f.optJSONObject("audioTrack")?.optString("id")?.substringBefore('.')?.takeIf { it.isNotBlank() },
+                    pista = f.optJSONObject("audioTrack")?.optString("id").orEmpty(),
+                    nombre = f.optJSONObject("audioTrack")?.optString("displayName").orEmpty(),
+                    predeterminada = f.optJSONObject("audioTrack")?.optBoolean("audioIsDefault") == true
                 )
                 if (!adaptativa) {
                     if (mimeBase.startsWith("video/")) prog.add(pista)
@@ -559,9 +565,12 @@ object LabRutasClientes {
             .mapNotNull { (_, lista) -> lista.maxByOrNull { it.bitrate } }
             .sortedByDescending { it.height }
         if (repsVideo.isEmpty()) return null
-        val audio = audios.filter { it.mimeBase == "audio/mp4" }.maxByOrNull { it.bitrate }
-            ?: audios.maxByOrNull { it.bitrate }
-            ?: return null
+        fun original(a: PistaLab) = a.nombre.contains("original", true) || a.pista.endsWith(".4")
+        fun doblaje(a: PistaLab) = a.nombre.contains("dubbed", true) || a.nombre.contains("doblad", true)
+        val pistas = audios.groupBy { it.pista.ifBlank { it.lang ?: it.nombre } }.values.map { grupo ->
+            grupo.maxWith(compareBy<PistaLab> { it.mimeBase == "audio/mp4" }.thenBy { it.bitrate })
+        }.sortedWith(compareByDescending<PistaLab> { original(it) }.thenBy { doblaje(it) }
+            .thenByDescending { it.predeterminada }.thenByDescending { it.lang?.substringBefore('-') == "es" })
 
         val esc: (String) -> String = {
             it.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
@@ -583,16 +592,30 @@ object LabRutasClientes {
             sb.append("</Representation>")
         }
         sb.append("</AdaptationSet>")
+        for ((i, audio) in pistas.withIndex()) {
+            val idioma = audio.lang?.let { """ lang="${esc(it)}"""" }.orEmpty()
+            val aCodec = audio.codecs.ifBlank { "mp4a.40.2" }
+            val aBw = if (audio.bitrate > 0) audio.bitrate else 128_000
+            sb.append("""<AdaptationSet id="${i+1}"$idioma mimeType="${esc(audio.mimeBase)}" startWithSAP="1" subsegmentAlignment="true">""")
+            if (audio.nombre.isNotBlank()) sb.append("<Label>${esc(audio.nombre)}</Label>")
+            val rol = when {
+                original(audio) -> "main"
+                doblaje(audio) -> "dub"
+                else -> null
+            }
+            if (rol != null) sb.append("""<Role schemeIdUri="urn:mpeg:dash:role:2011" value="$rol"/>""")
+            sb.append("""<Representation id="a${audio.itag}_$i" codecs="${esc(aCodec)}" bandwidth="$aBw">""")
+            sb.append("""<AudioChannelConfiguration schemeIdUri="urn:mpeg:dash:23003:3:audio_channel_configuration:2011" value="2"/>""")
+            sb.append("""<BaseURL>${esc(audio.url)}</BaseURL>""")
+            if (audio.initEnd > 0 && audio.indexEnd > 0) {
+                sb.append("""<SegmentBase indexRange="${audio.indexStart}-${audio.indexEnd}"><Initialization range="${audio.initStart}-${audio.initEnd}"/></SegmentBase>""")
+            }
+            sb.append("</Representation></AdaptationSet>")
+        }
+        sb.append("</Period></MPD>")
+        val audio = pistas.first()
         val aCodec = audio.codecs.ifBlank { "mp4a.40.2" }
         val aBw = if (audio.bitrate > 0) audio.bitrate else 128_000
-        sb.append("""<AdaptationSet id="1" mimeType="${esc(audio.mimeBase)}" startWithSAP="1" subsegmentAlignment="true">""")
-        sb.append("""<Representation id="a${audio.itag}" codecs="${esc(aCodec)}" bandwidth="$aBw">""")
-        sb.append("""<AudioChannelConfiguration schemeIdUri="urn:mpeg:dash:23003:3:audio_channel_configuration:2011" value="2"/>""")
-        sb.append("""<BaseURL>${esc(audio.url)}</BaseURL>""")
-        if (audio.initEnd > 0 && audio.indexEnd > 0) {
-            sb.append("""<SegmentBase indexRange="${audio.indexStart}-${audio.indexEnd}"><Initialization range="${audio.initStart}-${audio.initEnd}"/></SegmentBase>""")
-        }
-        sb.append("</Representation></AdaptationSet></Period></MPD>")
         val topV = repsVideo.first()
         val resumen = "DASH v=${topV.codecs.ifBlank { topV.mimeBase }}@${topV.height}p/${maxAlturaDisp}p a=${aCodec}@${aBw / 1000}kbps"
         return sb.toString() to resumen

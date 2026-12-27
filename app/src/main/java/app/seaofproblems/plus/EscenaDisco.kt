@@ -192,7 +192,7 @@ internal class EscenaDisco(
 
     private fun TextView.poner(s: CharSequence?) { if (!android.text.TextUtils.equals(text,s)) text=s }
     fun pintar(id: String,nombre: CharSequence,canal: CharSequence,linea: CharSequence,calidad: CharSequence,
-               ahora: CharSequence,total: CharSequence,ms: Long,punto: Int,suena: Boolean,esFav: Boolean) {
+               ahora: CharSequence,total: CharSequence,ms: Long,instante: Long,punto: Int,suena: Boolean,esFav: Boolean) {
         duracion = ms
         if (ultimaUrl != id) { ultimaUrl = id; ultima = -1 }
         if (ultimoArte !== original.drawable) {
@@ -205,6 +205,7 @@ internal class EscenaDisco(
         formato.poner(calidad)
         fin.poner(total)
         if (!arrastre) {
+            maquina.sincronizar(instante)
             pos.poner(ahora)
             if (punto != ultima) {
                 ultima = punto

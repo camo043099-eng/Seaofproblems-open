@@ -12246,7 +12246,7 @@ class MainActivity : AppCompatActivity() {
         val calidad = contenidoMusica.findViewWithTag<TextView>("pill_calidad_sop_plus")
         disco.pintar(item.url, tvMusTitulo.text, tvMusCanal.text, versoPlus?.text ?: "Letra",
             calidad?.takeIf { it.visibility == View.VISIBLE }?.text ?: "Ruta de audio",
-            tvMusPos.text, tvMusDur.text, dur, seekMusica.progress, coincide && p?.isPlaying == true, discoFavorito)
+            tvMusPos.text, tvMusDur.text, dur, if (coincide) p?.currentPosition ?: 0L else 0L, seekMusica.progress, coincide && p?.isPlaying == true, discoFavorito)
     }
 
     private fun configurarVistaMusica() {
@@ -15802,8 +15802,8 @@ class MainActivity : AppCompatActivity() {
             val f = g.getTrackFormat(0)
             val dub = f.roleFlags and androidx.media3.common.C.ROLE_FLAG_DUB != 0
             val repetido = idiomas.count { it == f.language } > 1
-            val base = (if (repetido) f.label else null) ?: etiquetaIdioma(f.language) ?: f.label ?: "Pista ${i + 1}"
-            if (grupos.size < 2) base else base + if (dub) " · doblaje" else " · original"
+            val base = (if (repetido) f.label else null) ?: etiquetaIdioma(f.language) ?: f.label ?: "Idioma sin identificar"
+            if (grupos.size < 2) base else base + if (dub) " · doblaje" else if (f.roleFlags and androidx.media3.common.C.ROLE_FLAG_MAIN != 0) " · original" else ""
         }
     }
 
