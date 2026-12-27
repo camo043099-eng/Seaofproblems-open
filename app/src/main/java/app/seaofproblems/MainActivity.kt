@@ -2686,6 +2686,7 @@ class MainActivity : AppCompatActivity() {
         tvCanalVideo.text = item.canal ?: ""
         tvTituloVideo.maxLines = 2
         tituloExpandido = false
+        idiomaManual = null
         audioManualPista = null
         audioManualFormato = null
         cerrarComentarios()
@@ -11391,7 +11392,7 @@ class MainActivity : AppCompatActivity() {
                     } else if (!esMusica) {
                         val gr = gruposAudio()
                         val nombres = nombresPistas(gr)
-                        val actual = gr.indexOfFirst { if (audioManualFormato != null) it.getTrackFormat(0).id == audioManualFormato else it.isSelected }
+                        val actual = gr.indexOfFirst { it.isSelected }
                         contenido.addView(filaHoja(R.drawable.ic_op_ambiente, "Audio",
                             if (actual >= 0) nombres[actual] else if (audioPreferidoDoblaje()) "Doblaje si existe" else "Original", true) { ir("audio") })
                     }
@@ -11547,9 +11548,9 @@ class MainActivity : AppCompatActivity() {
                         })
                     }
                     gr.forEachIndexed { i, g ->
-                        val sel = if (audioManualFormato != null) g.getTrackFormat(0).id == audioManualFormato else g.isSelected
+                        val sel = g.isSelected
                         contenido.addView(filaRadio(nombres[i], sel) {
-                            elegirPistaAudio(g, i)
+                            elegirPistaAudio(g)
                             render()
                         })
                     }
@@ -11925,8 +11926,8 @@ class MainActivity : AppCompatActivity() {
         // La marca de calidad sigue a la pista que suena: si cambia con la hoja abierta, se redibuja (solo si algo cambió)
         var firmaCalidad = ""
         refrescarCalidad = {
-            val f = estadoCalidad().firma
-            if (f != firmaCalidad && (pagina == "calidad" || pagina == "principal")) { firmaCalidad = f; render() }
+            val f = estadoCalidad().firma + gruposAudio().joinToString { "${it.getTrackFormat(0).id}=${it.isSelected}" }
+            if (f != firmaCalidad && (pagina == "calidad" || pagina == "principal" || pagina == "audio")) { firmaCalidad = f; render() }
         }
         hoja.setContentView(raiz)
         hoja.setOnShowListener {
@@ -13705,7 +13706,7 @@ class MainActivity : AppCompatActivity() {
                     aplicarCapitulos(info, itemActual?.esMusica == true)
                     progresivos = prog
                     dashActual = nuevo.localConfiguration?.mimeType == MimeTypes.APPLICATION_MPD
-                    ctl.trackSelectionParameters = paramsSnap
+                    ctl.trackSelectionParameters = paramsSnap.buildUpon().clearOverridesOfType(androidx.media3.common.C.TRACK_TYPE_AUDIO).build()
                     // Un manifiesto nuevo de directo tiene otra ventana de tiempo.
                     if (BuildConfig.ENSAYO_OFICIAL && EnsayoOficial.disponible() && directoActualizadoGen == genSnap &&
                         !item.esMusica && esDirectoActual()) ctl.setMediaItem(nuevo)
@@ -14306,6 +14307,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+            if (BuildConfig.DEBUG) tracks.groups.firstOrNull {
+                it.type == androidx.media3.common.C.TRACK_TYPE_AUDIO && it.isSelected
+            }?.getTrackFormat(0)?.let {
+                android.util.Log.d("SopAudio", "selección efectiva idioma=${it.language} rol=${it.roleFlags} códec=${it.sampleMimeType}")
+            }
             fijarAudioOriginal(tracks)
             aplicarSeleccionCalidad(tracks)
             refrescarCalidad?.invoke()
@@ -14484,7 +14490,7 @@ class MainActivity : AppCompatActivity() {
                     val velSnap = velocidadActual
                     val paramsSnap = ctl.trackSelectionParameters
                     dashActual = false
-                    ctl.trackSelectionParameters = paramsSnap
+                    ctl.trackSelectionParameters = paramsSnap.buildUpon().clearOverridesOfType(androidx.media3.common.C.TRACK_TYPE_AUDIO).build()
                     ctl.setMediaItem(respaldo, pos)
                     aplicarVelocidadYTono(ctl, velSnap)
                     ctl.prepare()
@@ -14719,7 +14725,7 @@ class MainActivity : AppCompatActivity() {
         val velSnap = velocidadActual
         val paramsSnap = ctl.trackSelectionParameters
         dashActual = mediaItem.localConfiguration?.mimeType == MimeTypes.APPLICATION_MPD
-        ctl.trackSelectionParameters = paramsSnap
+        ctl.trackSelectionParameters = paramsSnap.buildUpon().clearOverridesOfType(androidx.media3.common.C.TRACK_TYPE_AUDIO).build()
         ctl.setMediaItem(mediaItem, pos)
         aplicarVelocidadYTono(ctl, velSnap)
         ctl.prepare()
@@ -14802,7 +14808,7 @@ class MainActivity : AppCompatActivity() {
                 val velSnap = velocidadActual
                 val paramsSnap = ctl.trackSelectionParameters
                 dashActual = false
-                ctl.trackSelectionParameters = paramsSnap
+                ctl.trackSelectionParameters = paramsSnap.buildUpon().clearOverridesOfType(androidx.media3.common.C.TRACK_TYPE_AUDIO).build()
                 ctl.setMediaItem(respaldo, pos)
                 aplicarVelocidadYTono(ctl, velSnap)
                 ctl.prepare()
@@ -14824,7 +14830,7 @@ class MainActivity : AppCompatActivity() {
             val pos = ctl.currentPosition
             val velSnap = velocidadActual
             val paramsSnap = ctl.trackSelectionParameters
-            ctl.trackSelectionParameters = paramsSnap
+            ctl.trackSelectionParameters = paramsSnap.buildUpon().clearOverridesOfType(androidx.media3.common.C.TRACK_TYPE_AUDIO).build()
             ctl.setMediaItem(mi, pos); aplicarVelocidadYTono(ctl, velSnap); ctl.prepare(); ctl.play()
             handler.removeCallbacks(watchdogMusica); handler.postDelayed(watchdogMusica, 15_000)
         }
@@ -15757,6 +15763,7 @@ class MainActivity : AppCompatActivity() {
             ?: ids.first()
     }
 
+    private var idiomaManual: String? = null
     private var audioManualPista: String? = null      // elección a mano (audioTrackId) para este video
     private var audioManualFormato: String? = null    // lo mismo, como id de formato de ExoPlayer
     private var audioAplicado = false
@@ -15780,7 +15787,9 @@ class MainActivity : AppCompatActivity() {
         val main = androidx.media3.common.C.ROLE_FLAG_MAIN
         fun roles(g: androidx.media3.common.Tracks.Group) = g.getTrackFormat(0).roleFlags
         fun idioma(g: androidx.media3.common.Tracks.Group) = g.getTrackFormat(0).language ?: ""
-        val destino = audio.firstOrNull { audioManualFormato != null && it.getTrackFormat(0).id == audioManualFormato }
+        val destino = audio.firstOrNull { audioManualFormato != null && it.getTrackFormat(0).id == audioManualFormato &&
+            (idiomaManual == null || idioma(it) == idiomaManual) }
+            ?: audio.firstOrNull { idiomaManual != null && idioma(it) == idiomaManual }
             ?: (if (audioPreferidoDoblaje()) audio.firstOrNull { roles(it) and dub != 0 && idioma(it).startsWith("es") } else null)
             ?: audio.firstOrNull { roles(it) and dub == 0 && roles(it) and main != 0 }
             ?: audio.firstOrNull { roles(it) and dub == 0 }
@@ -15807,18 +15816,18 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun elegirPistaAudio(g: androidx.media3.common.Tracks.Group, i: Int) {
+    private fun elegirPistaAudio(g: androidx.media3.common.Tracks.Group) {
         val c = player ?: return
         val grupo = g.mediaTrackGroup
-        audioManualFormato = g.getTrackFormat(0).id
-        
-        val streams = infoActual?.audioStreams
-        audioManualPista = if (streams != null && i in streams.indices) {
-            streams[i].audioTrackId
-        } else {
-            null
+        val formato = g.getTrackFormat(0)
+        audioManualFormato = formato.id
+        idiomaManual = formato.language?.takeUnless { it.isBlank() || it == "und" }
+        // Los índices DASH y los del extractor no son equivalentes. Hay varios códecs por idioma.
+        audioManualPista = idiomaManual?.let { tag ->
+            val idioma = java.util.Locale.forLanguageTag(tag).language
+            infoActual?.audioStreams.orEmpty().filter { idiomaPista(it) == idioma }
+                .mapNotNull { it.audioTrackId }.distinct().singleOrNull()
         }
-        
         audioAplicado = true
         c.trackSelectionParameters = c.trackSelectionParameters.buildUpon()
             .setOverrideForType(androidx.media3.common.TrackSelectionOverride(grupo, (0 until grupo.length).toList()))
