@@ -165,11 +165,18 @@ class ReproductorService : MediaLibraryService() {
         player = exoPlayer
         exoVivo = exoPlayer
         // Como en Onda: si el AudioTrack no acepta audio flotante, se pasa a 16 bits dentro de la sesión (no se guarda)
+        var pistaSinOpusId: String? = null
         exoPlayer.addListener(object : androidx.media3.common.Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == androidx.media3.common.Player.STATE_IDLE && exoPlayer.mediaItemCount == 0) esShortActual = false
             }
             override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+                if (pistaSinOpusId != null && mediaItem?.mediaId != pistaSinOpusId &&
+                    !android.os.Build.MODEL.equals("RMX3231", ignoreCase = true)) {
+                    pistaSinOpusId = null
+                    exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
+                        .setPreferredAudioMimeTypes().build()
+                }
                 esShortActual = mediaItem?.mediaMetadata?.extras?.getBoolean("esShort", false) == true
                 Ecualizador.fijarRg(mediaItem)
                 try {
@@ -199,6 +206,25 @@ class ReproductorService : MediaLibraryService() {
                     val rechazada = DecodificadorAprendido.aprender(error)
                     val id = exoPlayer.currentMediaItem?.mediaId
                     if (rechazada != null && id != null) {
+                        if (rechazada.sampleMimeType == androidx.media3.common.MimeTypes.AUDIO_OPUS) {
+                            val alternativa = exoPlayer.currentTracks.groups.any { grupo ->
+                                (0 until grupo.length).any { i ->
+                                    val formato = grupo.getTrackFormat(i)
+                                    grupo.isTrackSupported(i) && !DecodificadorAprendido.rechazada(formato) &&
+                                        formato.sampleMimeType in listOf(androidx.media3.common.MimeTypes.AUDIO_AAC,
+                                            androidx.media3.common.MimeTypes.AUDIO_MPEG)
+                                }
+                            }
+                            if (!alternativa) {
+                                DecodificadorAprendido.cambiarFuenteOpus(id)
+                                return
+                            }
+                            pistaSinOpusId = id
+                            exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters.buildUpon()
+                                .clearOverridesOfType(androidx.media3.common.C.TRACK_TYPE_AUDIO)
+                                .setPreferredAudioMimeTypes(androidx.media3.common.MimeTypes.AUDIO_AAC,
+                                    androidx.media3.common.MimeTypes.AUDIO_MPEG).build()
+                        }
                         DecodificadorAprendido.marcarRecuperando(id)
                         RegistroLocal.registrar("reproductor", RuntimeException("Pista rechazada por el decodificador · " +
                             DecodificadorAprendido.describir(rechazada) + " · " + error.errorCodeName + " · se prueba otra pista"), "Reproductor")

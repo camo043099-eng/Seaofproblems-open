@@ -652,6 +652,10 @@ object LabRutasClientes {
         return ultimo
     }
 
+    /** Prepara la opción TV sin cambiar el cliente de la sesión que sigue sonando. */
+    internal fun prepararTv(ctx: Context, id: String, tope: Int?, segundos: Long): ResultadoRuta =
+        consultarRuta(ctx, RutaCliente.VISIONOS_1_02, id, tope, segundos, null, null, paraTv = true)
+
     private fun consultarRuta(
         ctx: Context,
         ruta: RutaCliente,
@@ -659,7 +663,8 @@ object LabRutasClientes {
         alturaTope: Int?,
         duracionRespaldoSeg: Long,
         poToken: String?,
-        visitorToken: String?
+        visitorToken: String?,
+        paraTv: Boolean = false
     ): ResultadoRuta {
         val (visitor, visitorEstado) = if (ruta.requirePoToken && !visitorToken.isNullOrBlank()) {
             visitorToken to "potoken_pair"
@@ -699,13 +704,18 @@ object LabRutasClientes {
                 val videosRes = if (ruta.requireJS) p.videosAdaptativos.map { it.copy(url = runCatching { ResolvedorN.transformarUrl(it.url) }.getOrDefault(it.url)) } else p.videosAdaptativos
                 val audiosRes = if (ruta.requireJS) p.audiosAdaptativos.map { it.copy(url = runCatching { ResolvedorN.transformarUrl(it.url) }.getOrDefault(it.url)) } else p.audiosAdaptativos
 
-                val mpd = construirMpdXml(dur, videosRes, audiosRes, alturaTope)
+                val admisibles = if (!paraTv) videosRes else videosRes.filter { v ->
+                    PoliticaRutaTv.alturaAdmitida(v.height, alturaTope) &&
+                        TvTecho.admite(ctx, v.codecs, v.width, v.height, v.fps)
+                }
+                val mpd = construirMpdXml(dur, admisibles, audiosRes, alturaTope)
                 if (mpd != null) {
                     val b64 = android.util.Base64.encodeToString(mpd.first.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
                     val uri = Uri.parse("data:application/dash+xml;base64,$b64")
                     Log.i(TAG, "req ruta=${ruta.name} vid=$videoId http=$code status=OK dur=$dur directos=${p.totalDirectos} cifrados=${p.totalCifrados} sabr=${p.tieneSabr} hls=${p.hlsManifestUrl != null} chosen=${mpd.second} visitor=$visitorEstado sts=${sts != null}")
                     return ResultadoRuta(ruta, ok = true, uri = uri, mimeType = "application/dash+xml", httpCode = code, status = "OK", calidadResumen = mpd.second)
                 }
+                if (paraTv) return ResultadoRuta(ruta, false, motivo = "Sin pistas compatibles con esta pantalla")
                 if (!p.dashMpdUrl.isNullOrBlank()) {
                     Log.i(TAG, "req ruta=${ruta.name} vid=$videoId http=$code status=OK dur=$dur directos=${p.totalDirectos} cifrados=${p.totalCifrados} sabr=${p.tieneSabr} chosen=DASH_URL visitor=$visitorEstado sts=${sts != null}")
                     return ResultadoRuta(ruta, ok = true, uri = Uri.parse(p.dashMpdUrl), mimeType = "application/dash+xml", httpCode = code, status = "OK", calidadResumen = "DASH_URL")

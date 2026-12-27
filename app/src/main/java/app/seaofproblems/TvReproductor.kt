@@ -1337,6 +1337,15 @@ class TvReproductorActivity : AppCompatActivity() {
     private fun poner(r: Int, posMs: Long) {
         val c = ctl ?: return
         val rt = resuelto?.rutas?.getOrNull(r) ?: return
+        val anteriorVision = resuelto?.rutas?.getOrNull(ruta)?.vision == true
+        if (rt.vision) {
+            val cliente = LabRutasClientes.RutaCliente.VISIONOS_1_02
+            LabRutasClientes.rutaActivaActual = cliente
+            LabRutasClientes.uaMediosActual = cliente.userAgent
+        } else {
+            LabRutasClientes.limpiarEstadoActivo()
+            if (anteriorVision && ruta != r) nota("Seguimos con la reproducción compatible")
+        }
         ruta = r
         aplicadoCalidad = ""
         VigiaTvNueva.alReproductor(clave, mapOf("ruta" to rt.nombre))
@@ -1503,7 +1512,12 @@ class TvReproductorActivity : AppCompatActivity() {
             // Si ya sonaba, la calidad elegida a mano se conserva; si la fresca también falla, no se repite: sigue lo de siempre.
             val rr0 = resuelto
             val esHttp = FalloFuente.httpDe(error) != null || error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
-            if (esHttp) PoTokenPropio.alRecibir403(cola.getOrNull(idx)?.id)
+            if (esHttp && rr0?.rutas?.getOrNull(ruta)?.vision == true) {
+                if (FalloFuente.httpDe(error) == 403) {
+                    LabRutasClientes.alRecibirError403(applicationContext, LabRutasClientes.RutaCliente.VISIONOS_1_02,
+                        ctl?.currentPosition ?: 0L, "TV")
+                }
+            } else if (esHttp) PoTokenPropio.alRecibir403(cola.getOrNull(idx)?.id)
             if (frescaEnMs > 0L) {
                 frescaEnMs = 0L
                 VigiaTvNueva.alReproductor(clave, mapOf("fresca" to "$frescaTexto · quedó pegado: ${error.errorCodeName}"))

@@ -1563,6 +1563,17 @@ class MainActivity : AppCompatActivity() {
     
     private var soloDePaso = false
 
+    override fun attachBaseContext(newBase: Context) {
+        val escala = newBase.getSharedPreferences("sop_ui", Context.MODE_PRIVATE).getFloat("escala_texto", 1.0f).coerceIn(1.0f, 1.35f)
+        if (kotlin.math.abs(escala - 1.0f) < 0.01f) {
+            super.attachBaseContext(newBase)
+            return
+        }
+        val cfg = android.content.res.Configuration(newBase.resources.configuration)
+        cfg.fontScale = escala
+        super.attachBaseContext(newBase.createConfigurationContext(cfg))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         PuenteTarjetas.alAvatar = { it ->  it.canalUrl?.takeIf { u -> u.isNotBlank() }?.let { u -> detenerPrevia(); abrirCanal(u) } }
         Tema.aplicarDelPerfilActivo(this)   // Automático / Por hora: se decide antes de crear la pantalla
@@ -1591,21 +1602,26 @@ class MainActivity : AppCompatActivity() {
                 if (barra.findViewWithTag<View>("pill_sop_plus") == null) {
                     val pill = TextView(this).apply {
                         tag = "pill_sop_plus"
-                        text = "SOP Open"
+                        text = "Solo Música"
                         textSize = 12f
                         setTypeface(null, android.graphics.Typeface.BOLD)
                         setTextColor(colorDe(R.color.mar_acento))
                         setPadding(dp(12), dp(6), dp(12), dp(6))
                         background = android.graphics.drawable.GradientDrawable().apply {
                             setColor(colorDe(R.color.pastel_menta))
-                            cornerRadius = dp(14).toFloat()
+                            cornerRadius = dp(18).toFloat()
                             setStroke(maxOf(1, dp(1)), colorDe(R.color.mar_borde))
                         }
-                        contentDescription = "Abrir biblioteca y extensiones"
-                        setOnClickListener { Edicion.abrirLaboratorio(this@MainActivity) }
+                        minHeight = dp(34)
+                        gravity = android.view.Gravity.CENTER
+                        contentDescription = "Cambiar a Solo Música"
+                        setOnClickListener { irASeccion("inicio", !modoMusica) }
                     }
                     val idx = (barra.indexOfChild(findViewById(R.id.ivLogo)) + 1).coerceAtLeast(1)
-                    barra.addView(pill, idx, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
+                    barra.addView(pill, idx, LinearLayout.LayoutParams(-2, dp(34)).apply {
+                        marginStart = dp(10)
+                        gravity = android.view.Gravity.CENTER_VERTICAL
+                    })
                 }
             }
         }
@@ -1813,7 +1829,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         findViewById<View>(R.id.navMusica).apply {
-            visibility = View.VISIBLE
+            visibility = if (esTv) View.VISIBLE else View.GONE
             setOnClickListener { tocarDestino("inicio", true) }
         }
         findViewById<View>(R.id.navShorts).setOnClickListener { abrirShortsDesdeBarra() }
@@ -2800,6 +2816,7 @@ class MainActivity : AppCompatActivity() {
         if (!videoId.isNullOrBlank()) fetchSponsorSegments(videoId) else sponsorSegments = emptyList()
         if (listaContinuacion.isEmpty() && !item.esMusica) programarEsqueleto(listRel, false)
         android.util.Log.d("Reproductor", "ABRIR ${item.titulo}")
+        respaldoAudio.nuevaApertura()
         musicaProbadas.clear(); musicaReresuelta = false; videoReresuelto = false
         intentosFrescaMusica = 0; intentosFrescaVideo = 0; alturaBajadaSilenciosa = null
         handler.removeCallbacks(watchdogMusica)
@@ -3941,6 +3958,8 @@ class MainActivity : AppCompatActivity() {
     private fun actualizarPerfilUI() {
         Estilo.refrescar(this)
         estilizarCirculo(tvPerfilInicial, perfilActivo)
+        ultimoPerfilDock = ""
+        if (::layoutBarra.isInitialized) ajustarDockPlus()
     }
 
     private fun cambiarPerfil(p: Perfil) {
@@ -3970,6 +3989,94 @@ class MainActivity : AppCompatActivity() {
         // Recarga el destino actual con los datos de la persona, sin tocar lo que suena
         irASeccion(vistaActual, modoMusica && vistaActual == "inicio")
         resultView.text = "Perfil: ${p.nombre}"
+    }
+
+    /** Diseño propio en Views. Referencia de navegación: UMtify, GPL-3.0. */
+    private fun mostrarMenuCasa() {
+        val hoja = com.google.android.material.bottomsheet.BottomSheetDialog(this)
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(18), dp(16), dp(18))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(28).toFloat()
+                setColor(colorDe(R.color.mar_superficie))
+                setStroke(dp(1), colorDe(R.color.mar_borde))
+            }
+        }
+        panel.addView(UiCasa.interruptor(this, "Modo sin conexión", "Descargas, caché y música local", modoSinConexionTotal()) { v ->
+            prefsDe("ajustes").edit().putBoolean("modo_sin_conexion", v).apply()
+            hoja.dismiss()
+            aplicarModoSinConexion()
+            actualizarSelectorSitio()
+        })
+        for (p in perfiles) {
+            val activo = p.id == perfilActivo.id
+            val fila = LinearLayout(this).apply {
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(dp(4), dp(8), dp(8), dp(8))
+                minimumHeight = dp(64)
+                isSelected = activo
+                setOnClickListener { hoja.dismiss(); if (!activo) cambiarPerfil(p) }
+            }
+            val circulo = TextView(this).apply {
+                gravity = android.view.Gravity.CENTER
+                textSize = 18f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+            }
+            estilizarCirculo(circulo, p)
+            fila.addView(circulo, LinearLayout.LayoutParams(dp(48), dp(48)))
+            val datos = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            datos.addView(TextView(this).apply {
+                text = p.nombre
+                textSize = 17f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setTextColor(colorDe(R.color.mar_texto))
+            })
+            datos.addView(TextView(this).apply {
+                text = "@" + p.nombre.trim().lowercase().replace(Regex("\\s+"), "_") + "  ·  Local"
+                setTextColor(colorDe(R.color.mar_texto_suave))
+                textSize = 13f
+            })
+            fila.addView(datos, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(12) })
+            if (activo) fila.addView(ImageView(this).apply {
+                contentDescription = "Perfil activo"
+                setImageResource(R.drawable.ic_op_ok)
+                setColorFilter(colorDe(R.color.mar_acento))
+            }, dp(24), dp(24))
+            panel.addView(fila)
+        }
+        fun opcion(icono: Int, nombre: String, accion: () -> Unit) {
+            panel.addView(UiCasa.seccion(this, icono, nombre) { hoja.dismiss(); accion() }.apply { minimumHeight = dp(48) })
+        }
+        opcion(R.drawable.ic_op_agregar, "Agregar perfil") { mostrarDialogoNuevaPersona() }
+        opcion(R.drawable.ic_nav_perfil, "Administrar perfiles") { mostrarHojaPerfiles() }
+        panel.addView(UiCasa.interruptor(this, "Incógnito", "Pausa el historial, la cola guardada y las búsquedas", incognitoActivo) { v ->
+            incognitoActivo = v
+            ultimoPerfilDock = ""
+            if (::layoutBarra.isInitialized) ajustarDockPlus()
+            android.widget.Toast.makeText(
+                this,
+                if (v) "Incógnito activado: no se guardará historial" else "Incógnito desactivado",
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+        })
+        opcion(R.drawable.ic_op_musica_local, "Archivos y extensiones") { Edicion.abrirLaboratorio(this) }
+        opcion(R.drawable.ic_nav_biblioteca, "Mi actividad") { irASeccion("perfil", modoMusica) }
+        opcion(R.drawable.ic_op_ajustes, "Ajustes") { mostrarAjustes() }
+        val cont = android.widget.ScrollView(this).apply {
+            setPadding(dp(12), dp(8), dp(12), dp(18))
+            addView(panel)
+        }
+        hoja.setContentView(cont)
+        hoja.setOnShowListener {
+            hoja.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)?.background = null
+            hoja.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+            if (!reducirMovimiento() && !getSystemService(android.os.PowerManager::class.java).isPowerSaveMode) {
+                Vidrio.instalar(panel, { window.decorView }, floatArrayOf(28f, 28f, 28f, 28f), 22f, 14f, 10f, .5f).velo = .93f
+            }
+        }
+        hoja.setOnDismissListener { Vidrio.quitar(panel) }
+        hoja.show()
     }
 
     private fun mostrarHojaPerfiles() {
@@ -4215,6 +4322,10 @@ class MainActivity : AppCompatActivity() {
             },
             SeccionAjustes("Extensiones y descargas", R.drawable.ic_op_descargar, "Fuentes, permisos y estado") {
                 listOf(
+                    UiCasa.accion(this, "Fuentes internas de calidad", null, false, "Estado real, orden, clave opcional y cuarentena") {
+                        dialogo?.dismiss()
+                        mostrarFuentesInternasDialog()
+                    },
                     UiCasa.accion(this, "Fuentes de música", null, false, "Orden, permisos, salud y cuarentena") {
                         dialogo?.dismiss()
                         app.seaofproblems.plus.FuenteRemota.abrir(this)
@@ -4267,6 +4378,14 @@ class MainActivity : AppCompatActivity() {
                         val m = when (i) { 1 -> Tema.OSCURO; 2 -> Tema.AUTO; 3 -> Tema.HORA; else -> Tema.CLARO }
                         Tema.guardar(this, pid, m)
                         Tema.aplicar(m)   // recrea la pantalla con la paleta nueva
+                    },
+                    opciones("Tamaño de texto", "Agranda los textos dentro de SOP sin cambiar el resto del teléfono.",
+                        listOf("Normal (100 %)", "Grande (112 %)", "Muy grande (125 %)", "Máximo (135 %)"),
+                        listOf(1.0f, 1.12f, 1.25f, 1.35f).indexOfFirst { kotlin.math.abs(it - getSharedPreferences("sop_ui", 0).getFloat("escala_texto", 1.0f)) < 0.02f }.coerceAtLeast(0)) { i ->
+                        val escala = listOf(1.0f, 1.12f, 1.25f, 1.35f)[i]
+                        getSharedPreferences("sop_ui", 0).edit().putFloat("escala_texto", escala).apply()
+                        dialogo?.dismiss()
+                        handler.postDelayed({ if (!isFinishing && !isDestroyed) recreate() }, 180)
                     },   
                     opciones("Aspecto", if (rendimientoActivo()) "Modo rendimiento activo: usa placas opacas sin cristal ni sombras difuminadas para ir más fluido." else if (Estilo.es32Bits()) "Básico viene elegido en este equipo: dibuja menos y va más ligero." else "Premium da más relieve a los paneles. Básico reduce los efectos visuales.",
                         listOf("Premium", "Básico"), if (aspecto == Estilo.PREMIUM) 0 else 1) { i ->
@@ -4422,7 +4541,9 @@ class MainActivity : AppCompatActivity() {
 
     // Modo simple por perfil: ocultar una sección la quita de la navegación y de los feeds; reactivarla la devuelve al instante
     private fun aplicarModoSimple() {
-        findViewById<View>(R.id.navShorts).visibility = if (ocultaShorts()) View.GONE else View.VISIBLE
+        if (esTv) {
+            findViewById<View>(R.id.navShorts).visibility = if (ocultaShorts()) View.GONE else View.VISIBLE
+        }
         chipDirecto?.visibility = if (ocultaDirecto()) View.GONE else View.VISIBLE
         if (ocultaDirecto() && vistaActual == "directo") irASeccion("inicio", false)
     }
@@ -4590,7 +4711,7 @@ class MainActivity : AppCompatActivity() {
         cabPerfil.addView(botones, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
         col.addView(cabPerfil, LinearLayout.LayoutParams(-1, -2))
         if (!esTv) {
-            col.addView(UiCasa.seccion(this, R.drawable.ic_op_musica_local, "SOP Open · Laboratorio", "Puerta de audio, biblioteca FLAC local y validación real") {
+            col.addView(UiCasa.seccion(this, R.drawable.ic_op_musica_local, "Archivos y extensiones", "Biblioteca local, fuentes y datos del audio") {
                 Edicion.abrirLaboratorio(this)
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(4) })
         }
@@ -5845,6 +5966,46 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
+    private fun mostrarFuentesInternasDialog() {
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(UiCasa.interruptor(
+            this,
+            "Mejorar calidad con datos móviles",
+            "Por defecto solo busca FLAC en Wi-Fi para cuidar tu plan.",
+            app.seaofproblems.plus.FuentesInternas.permitirEnDatos(this)
+        ) { app.seaofproblems.plus.FuentesInternas.fijarPermitirEnDatos(this, it) })
+        app.seaofproblems.plus.FuentesInternas.estadoTodas(this).forEach { f ->
+            col.addView(UiCasa.accion(this, f.nombre, if (f.disponible) "Activa" else "No activa", false, f.motivo) {
+                when (f.id) {
+                    app.seaofproblems.plus.FuentesInternas.ID_JAMENDO -> {
+                        val campo = android.widget.EditText(this).apply {
+                            hint = "Tu client_id de Jamendo"
+                            setSingleLine()
+                            setText(app.seaofproblems.plus.FuentesInternas.jamendoClientId(this@MainActivity))
+                        }
+                        DialogoCasa(this).setTitle("Clave propia de Jamendo").setView(campo)
+                            .setMessage("SOP no incluye claves ajenas. Si creas una clave gratuita en Jamendo, pégala aquí.")
+                            .setPositiveButton("Guardar") { _, _ ->
+                                app.seaofproblems.plus.FuentesInternas.guardarJamendoClientId(this, campo.text.toString())
+                                mostrarFuentesInternasDialog()
+                            }.setNegativeButton("Cancelar", null).show()
+                    }
+                    else -> if (f.fallos > 0) {
+                        app.seaofproblems.plus.FuentesInternas.limpiarCuarentena(f.id)
+                        android.widget.Toast.makeText(this, "Cuarentena limpiada: ${f.nombre}", android.widget.Toast.LENGTH_SHORT).show()
+                        mostrarFuentesInternasDialog()
+                    }
+                }
+            })
+        }
+        col.addView(UiCasa.accion(this, "Limpiar cuarentena", null, false, "Vuelve a intentar las fuentes que fallaron recientemente.") {
+            app.seaofproblems.plus.FuentesInternas.limpiarCuarentena()
+            android.widget.Toast.makeText(this, "Cuarentena limpiada", android.widget.Toast.LENGTH_SHORT).show()
+            mostrarFuentesInternasDialog()
+        })
+        DialogoCasa(this).setTitle("Fuentes internas de calidad").setView(col).setNegativeButton("Cerrar", null).show()
+    }
+
     private fun mostrarInfoAudioDialog() {
         val af = ReproductorService.audioFormatActual()
         val codec = af?.sampleMimeType.orEmpty()
@@ -5873,14 +6034,25 @@ class MainActivity : AppCompatActivity() {
             dvcActivo = EqAvanzado.dvcActivo,
             pasosVol = EqAvanzado.pasosVolumen
         )
+        val mejoraRep = app.seaofproblems.plus.MejoraCalidad.reporteActual(itemActual?.url)
+        val mejoraTxt = when {
+            mejoraRep == null -> "Mejora automática · Sin datos para esta pista"
+            mejoraRep.fase == app.seaofproblems.plus.FaseMejora.MEJORADA -> "Mejora automática · ${mejoraRep.motivo}"
+            mejoraRep.fase == app.seaofproblems.plus.FaseMejora.BUSCANDO -> "Mejora automática · Buscando FLAC verificado…"
+            mejoraRep.fase == app.seaofproblems.plus.FaseMejora.REVERTIDA -> "Mejora automática · Revertida (${mejoraRep.motivo})"
+            else -> "Mejora automática · ${mejoraRep.motivo}"
+        }
+        val origenTxt = when {
+            itemActual == null -> "Sin reproducción"
+            player?.currentMediaItem?.mediaMetadata?.extras?.getBoolean(app.seaofproblems.plus.MejoraCalidad.EXTRA_MEJORADA, false) == true ->
+                "Fuente mejorada · " + player?.currentMediaItem?.mediaMetadata?.extras?.getString(app.seaofproblems.plus.MejoraCalidad.EXTRA_FUENTE).orEmpty()
+            itemActual?.url?.startsWith("sop-audio:") == true -> "Extensión de audio"
+            MusicaLocal.esLocal(itemActual?.url.orEmpty()) -> "Biblioteca del dispositivo"
+            else -> "Catálogo en línea"
+        }
         DialogoCasa(this)
             .setTitle("Ruta de audio")
-            .setMessage((when {
-                itemActual == null -> "Sin reproducción"
-                itemActual?.url?.startsWith("sop-audio:") == true -> "Extensión de audio"
-                MusicaLocal.esLocal(itemActual?.url.orEmpty()) -> "Biblioteca del dispositivo"
-                else -> "Catálogo en línea"
-            }) + "\n\n" + info + "\n\nSalida de Android · " + Ecualizador.nombreRuta() +
+            .setMessage(origenTxt + "\n" + mejoraTxt + "\n\n" + info + "\n\nSalida de Android · " + Ecualizador.nombreRuta() +
                 "\nEl sistema puede mezclar o remuestrear. La señal física del DAC y la salida bit-perfect no se han verificado.")
             .setPositiveButton("Cerrar", null)
             .show()
@@ -8328,7 +8500,8 @@ class MainActivity : AppCompatActivity() {
     private fun actualizarChipsInicio() {
         if (!::filaEstado.isInitialized) return
         asegurarChipsInicio()
-        val enInicio = !esTv && (vistaActual == "inicio" || vistaActual == "directo" || vistaActual == "seguidos") && !busquedaActiva && layoutBusqueda.visibility != View.VISIBLE   // P23: los chips vuelven a verse solo en Inicio
+        (chipMusica?.parent as? View)?.visibility = View.GONE
+        val enInicio = !esTv && !modoMusica && (vistaActual == "inicio" || vistaActual == "directo" || vistaActual == "seguidos") && !busquedaActiva && layoutBusqueda.visibility != View.VISIBLE   // P23: los chips vuelven a verse solo en Inicio
         (chipsInicio?.parent as? View)?.visibility = if (enInicio) View.VISIBLE else View.GONE
         if (!enInicio || vistaActual == "directo") categoriaActiva = null
         for ((tv, raya) in rayasPestana) {
@@ -9036,7 +9209,13 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener {
                 val u = letraUrl ?: return@setOnClickListener
                 letraOffset = Math.round((letraOffset + delta).coerceIn(-5.0, 5.0) * 10) / 10.0
-                prefsDe("letras").edit().putFloat("off:" + u, letraOffset.toFloat()).apply()
+                val prefsL = prefsDe("letras")
+                val ed = prefsL.edit().putFloat("off:" + u, letraOffset.toFloat())
+                letraBaseActual?.fuente?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }?.let { f ->
+                    val prev = prefsL.getFloat("src_off:" + f, 0f).toDouble()
+                    ed.putFloat("src_off:" + f, DesfaseLocal.aprenderDesfaseFuente(prev, letraOffset).toFloat())
+                }
+                ed.apply()
                 pintarOffsetLetra(); letraActual = -2; actualizarLetraEnVivo(true)
             }
         }
@@ -9122,6 +9301,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun pintarResultadoDobleCel(res: Letras.ResultadoDoble) {
         letraBaseActual = res.letra
+        val uActual = letraUrl
+        val prefsL = prefsDe("letras")
+        if (uActual != null && !prefsL.contains("off:" + uActual)) {
+            val f = res.letra.fuente.trim().lowercase()
+            if (f.isNotEmpty() && prefsL.contains("src_off:" + f)) {
+                letraOffset = prefsL.getFloat("src_off:" + f, 0f).toDouble().coerceIn(-2.5, 2.5)
+            }
+        }
         val orig = Letras.parsearLRC(res.letra.sincronizada)
         val rawTrads: List<String>? = when {
             orig.isNotEmpty() && res.tieneTraduccion -> orig.indices.map { i ->
@@ -9974,6 +10161,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun guardarPosicionActual() {
+        if (incognitoActivo) return
         val it = itemActual ?: return
         if (EnsayoOficial.activo()) {
             val pos = EnsayoOficial.posMs()
@@ -12528,7 +12716,6 @@ class MainActivity : AppCompatActivity() {
     private fun debeVerseBarra(): Boolean {
         if (enFullscreen || enPip || enShorts) return false
         if (esTv) return !vistaReproduccionAbierta()   // riel siempre a la vista salvo en la ficha/reproductor
-        if (dockEscondido && !canalAbierto() && !modoMusica) return false
         if (layoutVer.visibility == View.VISIBLE || scrollMusica.visibility == View.VISIBLE) return false
         return true
     }
@@ -12565,7 +12752,6 @@ class MainActivity : AppCompatActivity() {
     private fun ajustarDockPlus() {
         if (esTv || !::layoutBarra.isInitialized || !::layoutBusqueda.isInitialized) return
         val activo = when {
-            !modoMusica -> -1
             layoutBusqueda.visibility == View.VISIBLE || busquedaActiva -> 2
             vistaActual == "biblioteca" || vistaActual == "local" -> 1
             else -> 0
@@ -12596,18 +12782,20 @@ class MainActivity : AppCompatActivity() {
             if (destino != 2 && layoutBusqueda.visibility == View.VISIBLE) mostrarBusqueda(false)
             when (destino) {
                 -1 -> escondeDock(false)
-                0 -> tocarDestino("inicio", true)
-                1 -> { bibliotecaMusica = true; tocarDestino("biblioteca", true) }
+                0 -> tocarDestino("inicio", modoMusica)
+                1 -> { bibliotecaMusica = modoMusica; tocarDestino("biblioteca", modoMusica) }
                 2 -> mostrarBusqueda(true)
-                3 -> tocarDestino("perfil", false)
+                3 -> mostrarMenuCasa()
             }
         }
+        if (activo >= 0 && nuevaFoto && foto == null) app.seaofproblems.plus.InicioPlus.limpiarFotoPerfil(layoutBarra as LinearLayout)
+        if (activo >= 0) app.seaofproblems.plus.InicioPlus.marcarIncognito(layoutBarra as LinearLayout, incognitoActivo)
     }
 
     private fun actualizarBarra(animar: Boolean = true) {
         ajustarDockPlus()
         val ver = debeVerseBarra()
-        protegerDockCanal()
+        if (esTv) protegerDockCanal()
         val visibleReal = layoutBarra.visibility == View.VISIBLE
         if (ver == barraVisible && visibleReal == ver) return
         if (esTv) {   // el riel no se desliza: aparece o desaparece y el contenido cede su margen
@@ -13163,6 +13351,7 @@ class MainActivity : AppCompatActivity() {
                 } else if (!arrastrandoMusica && !ondaMusica.enArrastre && !ondaMusica.recienSoltado) {
                     val prog = if (dur > 0) (p.currentPosition * 1000 / dur).toInt().coerceIn(0, 1000) else 0
                     if (seekMusica.progress != prog) seekMusica.progress = prog
+                    (ivCaratula as? PortadaInicio)?.avanzarPanel(prog)
                     val posTxt = formatoMs(p.currentPosition)
                     if (tvMusPos.text != posTxt) tvMusPos.text = posTxt
                     ondaMusica.progreso = if (dur > 0) (p.currentPosition.toFloat() / dur) else 0f
@@ -13210,7 +13399,13 @@ class MainActivity : AppCompatActivity() {
             }
         }, { alternarTraduccionLetra() }, { delta ->
             letraOffset = Math.round((letraOffset + delta).coerceIn(-5.0, 5.0) * 10) / 10.0
-            prefsDe("letras").edit().putFloat("off:" + letraUrl, letraOffset.toFloat()).apply()
+            val prefsL = prefsDe("letras")
+            val ed = prefsL.edit().putFloat("off:" + letraUrl, letraOffset.toFloat())
+            letraBaseActual?.fuente?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }?.let { f ->
+                val prev = prefsL.getFloat("src_off:" + f, 0f).toDouble()
+                ed.putFloat("src_off:" + f, DesfaseLocal.aprenderDesfaseFuente(prev, letraOffset).toFloat())
+            }
+            ed.apply()
             pintarOffsetLetra()
         })
     }
@@ -14040,6 +14235,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            player?.let { ctlErr ->
+                if (app.seaofproblems.plus.MejoraCalidad.siFalloMejoradaRevertir(ctlErr, ctlErr.currentMediaItem?.mediaId)) return
+            }
             // El servicio ya vuelve a preparar sin la pista que el decodificador rechazó (E-015): nada que hacer aquí
             if (DecodificadorAprendido.seRecupera(player?.currentMediaItem?.mediaId)) return
             esperandoReproduccion = false
@@ -14052,6 +14250,30 @@ class MainActivity : AppCompatActivity() {
             val origen = if (it0?.esMusica == true) "música" else "video"
             fun reportar(salida: String) = RegistroLocal.registrar("reproductor", FalloFuente.envolver(error, origen, salida), "Reproductor")
             val clase = FalloFuente.clase(error)
+            if (DecodificadorAprendido.consumirFalloOpus(ctl?.currentMediaItem?.mediaId) &&
+                it0 != null && it0.url == ctl?.currentMediaItem?.mediaId && inf0 != null && ctl != null) {
+                handler.removeCallbacks(watchdogMusica)
+                if (respaldoAudio.iniciar()) {
+                    if (it0.esMusica && reintentarMusica(permitirReresolver = false)) return
+                    if (!it0.esMusica && !reintentoProgresivo) {
+                        val mp4 = progresivos.filter { it.format == org.schabi.newpipe.extractor.MediaFormat.MPEG_4 }
+                        val otro = if (mp4.isEmpty()) null else construirMediaItem(it0, inf0, mp4, alturaEfectiva(), false)
+                        if (otro != null) {
+                            reintentoProgresivo = true
+                            dashActual = false
+                            LabRutasClientes.limpiarEstadoActivo()
+                            ctl.setMediaItem(otro, ctl.currentPosition)
+                            aplicarVelocidadYTono(ctl, velocidadActual)
+                            ctl.prepare()
+                            ctl.play()
+                            return
+                        }
+                    }
+                }
+                reportar("sin pista de audio compatible")
+                resultView.text = "Este equipo no pudo abrir el audio y no hay otra pista compatible."
+                return
+            }
             // C1.4: si la red está caída, no se intenta pedir dirección ni se etiqueta «url caducada»
             if (!SinConexion.hayRed(this@MainActivity)) {
                 if (it0 != null && it0.esMusica && ctl != null && !it0.url.startsWith("sinconexion") &&
@@ -14262,6 +14484,23 @@ class MainActivity : AppCompatActivity() {
                 }, RecuperacionFuente.REINICIO_TRAS_SONAR_MS)
                 handler.postDelayed({ prepararGapless() }, 4000)
                 handler.postDelayed({ try { completarDuracionHistorial() } catch (_: Throwable) {} }, 1200)
+                itemActual?.takeIf { it.esMusica && !it.esDirecto && !esShort(it) }?.let { itMus ->
+                    val motorMejora = player
+                    if (motorMejora != null) {
+                        val mimeAct = ReproductorService.audioFormatActual()?.sampleMimeType
+                        app.seaofproblems.plus.MejoraCalidad.intentarMejorar(
+                            this@MainActivity,
+                            itMus,
+                            motorMejora,
+                            mimeAct,
+                            modoSinConexionTotal()
+                        ) { rep ->
+                            if (rep.fase == app.seaofproblems.plus.FaseMejora.MEJORADA) {
+                                actualizarPildoraCalidadLab()
+                            }
+                        }
+                    }
+                }
                 itemActual?.let { itAct ->
                     if (!itAct.esDirecto && !esShort(itAct)) {
                         val durReal = player?.duration?.takeIf { d -> d > 0L && d != androidx.media3.common.C.TIME_UNSET }?.div(1000.0) ?: 0.0
@@ -14306,6 +14545,7 @@ class MainActivity : AppCompatActivity() {
 
     // Música: flujos ya intentados en esta apertura, si ya se pidió la dirección de nuevo, y el vigilante de «cargando para siempre»
     private val musicaProbadas = mutableSetOf<String>()
+    private val respaldoAudio = RespaldoAudio()
     private var musicaReresuelta = false
     private var videoReresuelto = false   // E-011: la dirección de un video caducado se pide de nuevo una sola vez por apertura
     private var intentosFrescaMusica = 0
@@ -14527,6 +14767,7 @@ class MainActivity : AppCompatActivity() {
 
     /** Guarda la cola en curso: canción, cola, cola manual y el segundo. Barato (un JSON pequeño); se llama al cambiar de pista, al pausar, al salir y al encolar. */
     private fun guardarColaPersistente(posMs: Long? = null) {
+        if (incognitoActivo) return
         try {
             if (restaurandoCola || !restaurarColaActiva()) return
             val actual = itemActual ?: return
@@ -15509,7 +15750,9 @@ class MainActivity : AppCompatActivity() {
             val todos = info.audioStreams?.filter { pista == null || it.audioTrackId == pista }
                 ?.filter { it.isUrl && it.content.isNotBlank() && it.content !in excluir } ?: emptyList()
             // Parte 33a: Opus por HLS no se puede abrir (ni descargar): fuera. Preferencia: progresivo > HLS AAC > HLS MP3
-            val abribles = todos.filterNot { esOpusHls(it) }
+            val abribles = respaldoAudio.candidatos(android.os.Build.MODEL, todos.filterNot { esOpusHls(it) }) {
+                it.format == org.schabi.newpipe.extractor.MediaFormat.M4A || it.format == org.schabi.newpipe.extractor.MediaFormat.MP3
+            }
             val prog = abribles.filter { it.deliveryMethod == org.schabi.newpipe.extractor.stream.DeliveryMethod.PROGRESSIVE_HTTP }
             val hlsAac = abribles.filter { it.deliveryMethod == org.schabi.newpipe.extractor.stream.DeliveryMethod.HLS && it.format == org.schabi.newpipe.extractor.MediaFormat.M4A }
             val hlsMp3 = abribles.filter { it.deliveryMethod == org.schabi.newpipe.extractor.stream.DeliveryMethod.HLS && it.format == org.schabi.newpipe.extractor.MediaFormat.MP3 }
@@ -15674,7 +15917,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun audiosAdaptativos(info: StreamInfo): List<org.schabi.newpipe.extractor.stream.AudioStream> = try {
-        info.audioStreams?.filter { adaptativoValido(it) } ?: emptyList()
+        respaldoAudio.candidatos(android.os.Build.MODEL, info.audioStreams?.filter { adaptativoValido(it) }.orEmpty()) {
+            it.format == org.schabi.newpipe.extractor.MediaFormat.M4A
+        }
     } catch (_: Exception) {
         emptyList()
     }
@@ -21872,45 +22117,18 @@ class MainActivity : AppCompatActivity() {
 
     // Selector de sitio del buscador (YouTube / SoundCloud): solo existe donde la compuerta del descargador está abierta
     // SoundCloud solo vive en la sesión de Música: en Inicio/Videos el selector no existe y siempre se busca en YouTube
-    private fun etiquetaSitio(s: String) = if (s == Sitios.SOUNDCLOUD) "Audio" else "Videos"
-
-    private fun pintarBotonSitio() {
-        val ic = if (Sitios.sitioBusqueda == Sitios.SOUNDCLOUD) R.drawable.ic_op_audio else R.drawable.ic_op_video
-        fun d(res: Int) = ContextCompat.getDrawable(this, res)!!.mutate().apply { setTint(colorDe(R.color.mar_texto)); setBounds(0, 0, dp(18), dp(18)) }
-        btnSitio.text = etiquetaSitio(Sitios.sitioBusqueda)
-        btnSitio.setCompoundDrawablesRelative(d(ic), null, d(R.drawable.ic_op_chevron_abajo), null)
-        btnSitio.compoundDrawablePadding = dp(6)
-    }
-
+    // Los filtros del catálogo dependen del modo. El botón antiguo no participa en foco ni en el diseño.
     private fun actualizarSelectorSitio() {
-        val ver = Sitios.soundcloudDisponible && modoMusica
-        btnSitio.visibility = if (ver) View.VISIBLE else View.GONE
-        if (!ver) Sitios.sitioBusqueda = Sitios.YOUTUBE
-        pintarBotonSitio()
-    }
-
-    private fun configurarSelectorSitio() {
-        actualizarSelectorSitio()
-        if (!Sitios.soundcloudDisponible) return
-        fun pintar() { pintarBotonSitio(); etBuscar.hint = "Buscar" }
-        pintar()
-        btnSitio.setOnClickListener { v ->
-            DialogoCasa(this).setTitle("Buscar en")
-                .setItems(arrayOf("Videos", "Audio"), intArrayOf(R.drawable.ic_op_video, R.drawable.ic_op_audio)) { _, i ->
-                    val nuevo = if (i == 1) Sitios.SOUNDCLOUD else Sitios.YOUTUBE
-                    if (nuevo != Sitios.sitioBusqueda) {
-                        Sitios.sitioBusqueda = nuevo
-                        pintar()
-                        if (!esTv && !reducirMovimiento()) {
-                            btnSitio.animate().cancel()
-                            btnSitio.alpha = 0.5f
-                            btnSitio.animate().alpha(1f).setDuration(140).start()
-                        }
-                        if (busquedaActiva && ultimaBusquedaTexto.isNotBlank()) refiltrarBusqueda()
-                    }
-                }.show()
+        btnSitio.visibility = View.GONE
+        Sitios.sitioBusqueda = Sitios.YOUTUBE
+        if (::etBuscar.isInitialized) etBuscar.hint = when {
+            modoSinConexionTotal() -> "Buscar en tus descargas"
+            modoMusica -> "Canciones, artistas y listas"
+            else -> "Videos, canales y listas"
         }
     }
+
+    private fun configurarSelectorSitio() = actualizarSelectorSitio()
 
     // Lo que se busca alimenta el algoritmo de Inicio y de Shorts; es de cada perfil (como en YouTube, cada cuenta es distinta)
     // Recientes: una lista por perfil y por modo (Videos usa «busquedas», Música «busquedas_musica»)
@@ -21921,6 +22139,7 @@ class MainActivity : AppCompatActivity() {
     } catch (_: Exception) { emptyList() }
 
     private fun recordarBusqueda(texto: String) {
+        if (incognitoActivo) return
         val t = texto.trim()
         if (t.length < 3 || t.startsWith("http") || t == SEMILLA_VIDEOS) return
         val l = (listOf(t) + leerBusquedas().filter { !it.equals(t, true) }).take(30)
@@ -22598,6 +22817,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun aplicarModo() {
+        if (!esTv) findViewById<View>(R.id.barraMarca)?.findViewWithTag<TextView>("pill_sop_plus")?.apply {
+            text = if (modoMusica) "Video" else "Solo Música"
+            contentDescription = "Cambiar a $text"
+        }
         scrollChips.visibility = View.GONE
         resaltarChip(null)
         actualizarPestanas()
@@ -23871,7 +24094,7 @@ class MainActivity : AppCompatActivity() {
                 // «Tu música local» también invita aquí: quien llega sin historial puede empezar por lo que ya tiene en el aparato
                 if (!esTv) {
                     if (true) {
-                        col.addView(UiCasa.seccion(this@MainActivity, R.drawable.ic_op_musica_local, "SOP Open · Biblioteca FLAC", "Prueba FLAC locales, calidad real y validación anti-FLAC falso") {
+                        col.addView(UiCasa.seccion(this@MainActivity, R.drawable.ic_op_musica_local, "Archivos y extensiones", "Tu biblioteca y los datos del audio") {
                             Edicion.abrirLaboratorio(this@MainActivity)
                         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(20) })
                     }

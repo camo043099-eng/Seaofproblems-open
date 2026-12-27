@@ -19,14 +19,26 @@ import java.util.concurrent.TimeUnit
 
 /** Adaptador de datos. No ejecuta programas ni comparte las cookies de la cuenta. */
 object FuenteRemota {
+    private fun ipNoPermitida(ip: java.net.InetAddress): Boolean =
+        ip.isLoopbackAddress || ip.isLinkLocalAddress || ip.isSiteLocalAddress ||
+            ip.isAnyLocalAddress || ip.isMulticastAddress ||
+            (ip.address.size == 16 && (ip.address[0].toInt() and 254) == 252)
+
     private val http = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
-        .callTimeout(9, TimeUnit.SECONDS).dns(object : Dns {
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(8, TimeUnit.SECONDS)
+        .callTimeout(10, TimeUnit.SECONDS)
+        .dns(object : Dns {
             override fun lookup(hostname: String) = Dns.SYSTEM.lookup(hostname).also { ips ->
-                if (ips.any { it.isLoopbackAddress || it.isLinkLocalAddress || it.isSiteLocalAddress ||
-                    it.isAnyLocalAddress || it.isMulticastAddress || (it.address.size == 16 && (it.address[0].toInt() and 254) == 252) })
-                    throw java.net.UnknownHostException()
+                if (ips.any(::ipNoPermitida)) throw java.net.UnknownHostException()
             }
-        }).build()
+        })
+        // Segunda defensa contra DNS rebinding: valida la IP real del socket conectado.
+        .addNetworkInterceptor { chain ->
+            val remota = chain.connection()?.route()?.socketAddress?.address
+            if (remota == null || ipNoPermitida(remota)) throw java.io.IOException("Dirección de red no permitida")
+            chain.proceed(chain.request())
+        }.build()
 
     private fun prefs(a: Activity) = a.getSharedPreferences("fuente_audio", 0)
     private fun url(s: String) = s.toHttpUrl().also {

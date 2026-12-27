@@ -25,6 +25,20 @@ object DecodificadorAprendido {
     private val rechazadas: MutableSet<String> = ConcurrentHashMap.newKeySet()
     @Volatile private var recuperando: Pair<String, Long>? = null   // mediaId que el servicio está volviendo a preparar, y desde cuándo
 
+    @Volatile private var opusSinAlternativa: Pair<String, Long>? = null
+
+    fun cambiarFuenteOpus(id: String) {
+        recuperando = null
+        opusSinAlternativa = id to android.os.SystemClock.elapsedRealtime()
+    }
+
+    @Synchronized fun consumirFalloOpus(id: String?): Boolean {
+        val fallo = opusSinAlternativa ?: return false
+        if (id != fallo.first) return false
+        opusSinAlternativa = null
+        return android.os.SystemClock.elapsedRealtime() - fallo.second in 0..5000L
+    }
+
     private fun firma(f: Format): String =
         "${f.sampleMimeType}|${f.codecs}|${f.width}x${f.height}|${if (f.frameRate > 0) Math.round(f.frameRate) else 0}|${f.bitrate}|${f.sampleRate}"
 

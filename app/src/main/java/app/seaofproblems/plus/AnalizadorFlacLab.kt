@@ -475,7 +475,7 @@ object AnalizadorFlacLab {
 
         val etiquetaCal = buildString {
             append("FLAC")
-            if (veredicto.esFlacReal && esHiRes && veredicto.estado == EstadoAutenticidad.VERIFICADO_HIRES) append(" Hi-Res")
+            if (veredicto.esFlacReal && esHiRes && veredicto.estado == EstadoAutenticidad.VERIFICADO_HIRES) append(" · Alta resolución (entrada)")
             append(" · $bits bits · ${formatearFrecuencia(sampleRate)}")
             if (bitrateKbps != null) append(" · $bitrateKbps kbps")
         }
@@ -586,8 +586,8 @@ object AnalizadorFlacLab {
         } else {
             VeredictoAutenticidad(
                 if (esHiRes) EstadoAutenticidad.VERIFICADO_HIRES else EstadoAutenticidad.VERIFICADO_LOSSLESS,
-                if (esHiRes) "WAV/PCM Hi-Res" else "WAV/PCM sin pérdida",
-                "Audio PCM sin comprimir leído desde la cabecera RIFF/WAVE.",
+                if (esHiRes) "WAV/PCM alta resolución (entrada)" else "WAV/PCM sin pérdida (cabecera)",
+                "Audio PCM sin comprimir leído desde la cabecera RIFF/WAVE. No se confirma el origen.",
                 evs,
                 esFlacReal = false
             )

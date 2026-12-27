@@ -9,7 +9,7 @@ Código propio del proyecto SOP, distribuido bajo [GNU GPL versión 3](LICENSE).
 | Proyecto | Autor o comunidad | Licencia del repositorio consultado | Aspectos estudiados |
 | --- | --- | --- | --- |
 | [BitChord](https://github.com/kushagrasinghx/BitChord) | kushagrasinghx y colaboradores | GPL-3.0 | Fuentes, selección de grabación, ruta de señal y letras |
-| [UMtify](https://github.com/UjjalMallik/UMtify) | UjjalMallik y colaboradores | GPL-3.0 | Gestión de extensiones, portada, navegación y transiciones |
+| [UMtify](https://github.com/UjjalMallik/UMtify) | UjjalMallik y colaboradores | GPL-3.0 | Gestión de extensiones, portada, navegación, transiciones, fuentes integradas (`InternetArchiveProvider`, `JamendoProvider`, salud/cuarentena) y mejora de calidad en segundo plano (`QualityUpgrade`) |
 | [ReChord](https://github.com/dabestakoh/ReChord) | dabestakoh y colaboradores | GPL-3.0 | Módulos, sincronización y presentación del reproductor |
 | [Morphe](https://github.com/MorpheApp/morphe-patches) (fork de [ReVanced](https://github.com/ReVanced/revanced-patches)) | Proyecto Morphe y ReVanced | GPL-3.0 ([NOTICE §7](avisos/Morphe-NOTICE.txt)) | Tabla experimental de clientes InnerTube, construcción de peticiones y `visitorData` por cliente (`LabRutasClientes.kt`). No se usa la marca Morphe como nombre del proyecto ni se incluye MicroG ni APKs parcheados |
 

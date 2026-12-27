@@ -48,6 +48,8 @@ class DialogoCasa(private val ctx: Context) {
     fun setNegativeButton(t: String, f: ((Any?, Int) -> Unit)?) = apply { negativo = Boton(t, f, true) }
     fun setNeutralButton(t: String, f: ((Any?, Int) -> Unit)?) = apply { neutro = Boton(t, f, true) }
     fun setOnShowListener(f: () -> Unit) = apply { alMostrar = f }
+    private var pieFijo = false
+    fun accionesFijas() = apply { pieFijo = true }
     fun create() = this
     fun dismiss() { hoja?.dismiss() }
     fun isShowing() = hoja?.isShowing == true
@@ -94,12 +96,33 @@ class DialogoCasa(private val ctx: Context) {
             negativo?.let { boton(it, false, -2) },
             positivo?.let { boton(it, true, -1).also { b -> btnPositivo = b } }
         )
-        if (botones.isNotEmpty()) {
+        val fijo = pieFijo && !Tv.esTv(ctx) && botones.isNotEmpty()
+        if (fijo) {
+            val alto = (ctx.resources.configuration.screenHeightDp * .85f).toInt()
+            val contenedor = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                background = col.background
+            }
+            col.background = null
+            contenedor.addView(androidx.core.widget.NestedScrollView(ctx).apply {
+                addView(col)
+            }, LinearLayout.LayoutParams(-1, dp((alto - 84).coerceAtLeast(108))))
+            val acciones = LinearLayout(ctx).apply { setPadding(dp(12), dp(8), dp(12), dp(16)) }
+            botones.forEachIndexed { i, b ->
+                b.textSize = 14f
+                b.maxLines = 1
+                b.ellipsize = android.text.TextUtils.TruncateAt.END
+                b.minimumHeight = dp(48)
+                acciones.addView(b, LinearLayout.LayoutParams(0, dp(48), 1f).apply { if (i > 0) marginStart = dp(6) })
+            }
+            contenedor.addView(acciones)
+            h.setContentView(contenedor)
+        } else if (botones.isNotEmpty()) {
             val fila = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
             botones.forEachIndexed { i, b -> fila.addView(b, LinearLayout.LayoutParams(0, dp(48), 1f).apply { if (i > 0) marginStart = dp(8) }) }
             col.addView(fila, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
         }
-        h.setContentView(android.widget.ScrollView(ctx).apply {
+        if (!fijo) h.setContentView(android.widget.ScrollView(ctx).apply {
             isFillViewport = completa
             // TV: la pantalla completa no estira las filas a 1800 px: columna de ancho de TV, centrada (sin franjas enormes para opciones pequeñas)
             if (completa && Tv.esTv(ctx)) addView(col, android.widget.FrameLayout.LayoutParams((ctx.resources.displayMetrics.density * 760).toInt(), android.view.ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))

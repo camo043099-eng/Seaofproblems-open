@@ -136,18 +136,41 @@ internal object InicioPlus {
         }
         val dock = actual ?: Navegacion(barra.context, barra.background, (0 until barra.childCount)
             .map { barra.getChildAt(it) }.associateWith { it.visibility }, elegir).also {
-            it.anteriores.keys.forEach { v -> v.visibility = View.GONE }
             barra.background = null
             barra.addView(it, LinearLayout.LayoutParams(0, barra.context.dp(60), 1f).apply {
                 marginStart = barra.context.dp(12); marginEnd = marginStart
             })
         }
+        // Garantiza que ninguna pestaña legada de layoutBarra vuelva a mostrarse junto al dock único.
+        dock.anteriores.keys.forEach { v -> if (v.visibility != View.GONE) v.visibility = View.GONE }
         if (foto != null) {
             dock.perfil.clearColorFilter()
             dock.perfil.setPadding(4, 4, 4, 4)
             dock.perfil.setImageDrawable(foto)
         }
         dock.cambiar(activo, plegado, reducir)
+    }
+
+    fun limpiarFotoPerfil(barra: LinearLayout) {
+        val dock = barra.findViewWithTag<Navegacion>("navegacion_musical") ?: return
+        dock.perfil.setImageResource(R.drawable.ic_nav_perfil)
+        dock.perfil.setColorFilter(barra.context.getColor(R.color.mar_acento))
+        dock.perfil.setPadding(barra.context.dp(12), barra.context.dp(12), barra.context.dp(12), barra.context.dp(12))
+    }
+
+    fun marcarIncognito(barra: LinearLayout, activo: Boolean) {
+        val dock = barra.findViewWithTag<Navegacion>("navegacion_musical") ?: return
+        val ctx = barra.context
+        dock.perfil.background = GradientDrawable().apply {
+            cornerRadius = ctx.dp(28).toFloat()
+            setColor(ctx.getColor(if (activo) R.color.mar_acento else R.color.pastel_lila))
+            setStroke(ctx.dp(if (activo) 2 else 1), ctx.getColor(if (activo) R.color.mar_texto else R.color.mar_borde))
+        }
+        if (activo) {
+            dock.perfil.contentDescription = "Perfil · Modo incógnito activo"
+        } else {
+            dock.perfil.contentDescription = "Perfil"
+        }
     }
 
     fun portada(act: MainActivity, tipo: String, lista: List<ItemLista>, cargar: (ImageView, ItemLista) -> Unit,
@@ -162,13 +185,13 @@ internal object InicioPlus {
             addView(fila)
         }
         if (tipo == "Filtros") {
-            listOf("Todo", "Energía", "Relajarse", "Entrenar", "Concentración", "Fiesta", "Extensiones", "Video").forEachIndexed { i, s ->
+            listOf("Todo", "Energía", "Relajarse", "Entrenar", "Concentración", "Fiesta", "Clásicos", "Instrumental").forEachIndexed { i, s ->
                 fila.addView(texto(s, 14f).apply {
                     gravity = Gravity.CENTER
                     setPadding(dp(16), 0, dp(16), 0)
                     background = fondo(if (i == 0) R.color.pastel_menta else R.color.mar_superficie, 24)
-                    setOnClickListener { if (i == 0) carrusel.smoothScrollTo(0, 0) else buscar(if (i >= 6) s else "Música para $s") }
-                }, LinearLayout.LayoutParams(-2, dp(46)).apply { marginEnd = dp(8) })
+                    setOnClickListener { if (i == 0) carrusel.smoothScrollTo(0, 0) else buscar("Música para $s") }
+                }, LinearLayout.LayoutParams(-2, dp(42)).apply { marginEnd = dp(8) })
             }
             return@with carrusel
         }

@@ -2211,7 +2211,7 @@ class SopPlusActivity : AppCompatActivity() {
         val bitsTxt = cal?.bitsPorMuestra?.let { "${it}b" }
         val spec = listOfNotNull(bitsTxt, srTxt).joinToString("/")
         return when (v.estado) {
-            EstadoAutenticidad.VERIFICADO_HIRES -> Triple("${cal?.codec ?: "Audio"} Hi-Res${if (spec.isNotBlank()) " · $spec" else ""}", Color.parseColor("#DBF5F0"), Color.parseColor("#0E5448"))
+            EstadoAutenticidad.VERIFICADO_HIRES -> Triple("${cal?.codec ?: "Audio"} · entrada${if (spec.isNotBlank()) " · $spec" else ""}", Color.parseColor("#DBF5F0"), Color.parseColor("#0E5448"))
             EstadoAutenticidad.VERIFICADO_LOSSLESS -> Triple("${cal?.codec ?: "FLAC"}${if (spec.isNotBlank()) " · $spec" else ""}", Color.parseColor("#E6EAFE"), Color.parseColor("#135AB8"))
             EstadoAutenticidad.VERIFICADO_CON_PERDIDA -> Triple("${cal?.codec ?: "Con pérdida"} · con pérdida", Color.parseColor("#FFF2D8"), Color.parseColor("#754B00"))
             EstadoAutenticidad.POSIBLE_TRANSCODIFICADO -> Triple("Aviso · revisar espectro", Color.parseColor("#FFE7DB"), Color.parseColor("#8A3800"))

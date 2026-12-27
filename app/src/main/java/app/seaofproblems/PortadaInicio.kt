@@ -20,8 +20,15 @@ internal fun ordenarInicio(filas: List<ItemLista>): List<ItemLista> {
 class PortadaInicio(ctx: Context, attrs: AttributeSet?) :
     androidx.appcompat.widget.AppCompatImageView(ctx, attrs) {
     internal var panel: app.seaofproblems.plus.PanelPortada? = null
+    internal fun avanzarPanel(progreso: Int) {
+        val actual = panel ?: return
+        if (actual.estilo != 3 && actual.estilo != 6 && actual.estilo != 8) return
+        val nuevo = progreso.coerceIn(0, 1000) / 1000f
+        if (nuevo != actual.avance) { actual.avance = nuevo; invalidate() }
+    }
+
     internal fun panelDeMuestra(estilo: Int) {
-        panel = if (estilo !in 1..5) null else app.seaofproblems.plus.PanelPortada().also { it.estilo = estilo }
+        panel = if (estilo !in 1..8) null else app.seaofproblems.plus.PanelPortada().also { it.estilo = estilo }
         invalidate()
     }
 

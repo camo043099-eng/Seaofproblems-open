@@ -143,7 +143,7 @@ object TvFlujo {
     }
 
     /** Una manera de abrir el video. Si una falla al reproducir, se pasa a la siguiente en el mismo segundo. */
-    class Ruta(val nombre: String, val item: MediaItem)
+    class Ruta(val nombre: String, val item: MediaItem, val vision: Boolean = false)
 
     /**
      * [calidades]: lo que este video ofrece y el aparato puede reproducir, de mayor a menor, sin contar «Bajar calidad» (en un
@@ -296,6 +296,12 @@ object TvFlujo {
             if (hlsFuente != null) rutas += Ruta("HLS en directo", item(Uri.parse(hlsFuente), MimeTypes.APPLICATION_M3U8, conSubs = false))
         } else {
             val doblaje = prefiereDoblaje(app)
+            if (PoliticaRutaTv.usar(p.esMusica, p.esLocal, p.esShort, vivo)) {
+                val alternativa = runCatching { LabRutasClientes.prepararTv(app, p.id, techo, pista.duracionSeg) }.getOrNull()
+                if (alternativa?.ok == true && alternativa.uri != null) {
+                    rutas += Ruta("visionOS 1.02", item(alternativa.uri, alternativa.mimeType), vision = true)
+                }
+            }
             val hls = cajaHls[0]?.let { variantesTv(app, it) }.orEmpty()
             val videos = (info.videoOnlyStreams ?: emptyList()).filter { it.height > 0 && valido(it) }
             val reps = escalera(app, videos)

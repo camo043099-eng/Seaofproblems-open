@@ -36,6 +36,13 @@ object DesfaseLocal {
     /** Retraso efectivo de subtítulos en ms (suma la compensación si audioMs < 0). */
     fun subtituloDelayEfectivoMs(): Int = (subtituloMs + (-audioMs).coerceAtLeast(0)).coerceIn(0, MAX_SUB_MS + 1000)
 
+    /** Aprendizaje suave de desfase de letra por fuente (media exponencial acotada a ±2,5 s). */
+    fun aprenderDesfaseFuente(previoSeg: Double, nuevoSeg: Double): Double {
+        val limpio = nuevoSeg.coerceIn(-2.5, 2.5)
+        val combinado = if (previoSeg == 0.0) limpio else (previoSeg * 0.65 + limpio * 0.35)
+        return Math.round(combinado.coerceIn(-2.5, 2.5) * 10.0) / 10.0
+    }
+
     /** ¿Conviene adelantar los cues o mantener cola? Positivo = retrasar cues. */
     fun formatoMs(ms: Int): String = when {
         ms == 0 -> "0 ms"

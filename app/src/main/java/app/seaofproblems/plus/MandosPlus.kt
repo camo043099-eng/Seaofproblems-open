@@ -108,6 +108,11 @@ object MandosPlus : ControlesPlus {
         raiz.addView(curva, -1, px(112))
         val margen = etiqueta("")
         raiz.addView(margen, -1, px(48))
+        val previoManual = SeekBar(act).apply {
+            contentDescription = "Preamplificador en decibelios"
+            max = 72
+        }
+        raiz.addView(previoManual, -1, px(48))
         fun respuesta(): FloatArray = EqAvanzado.calcularCurvaRespuesta(
             doubleArrayOf(), floatArrayOf(), 0.0, eq.grave, eq.tfG, eq.agudo, eq.tfA, EqAvanzado.bassBoost,
             filtrosExtra = eq.filtrosActuales().take(Ecualizador.MAX_FILTROS).map {
@@ -116,9 +121,20 @@ object MandosPlus : ControlesPlus {
         fun actualizar() {
             val forma = respuesta()
             val db = eq.preamp.toFloat()
+            previoManual.progress = ((db + 24f) * 2f).toInt().coerceIn(0, 72)
             curva.actualizar(FloatArray(forma.size) { if (eq.encendido) forma[it] + db else 0f })
             margen.text = if (eq.encendido) "Previo %.1f dB · Ajustar margen".format(db) else "Sin ecualización"
         }
+        previoManual.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onStartTrackingTouch(bar: SeekBar) {}
+            override fun onStopTrackingTouch(bar: SeekBar) {}
+            override fun onProgressChanged(bar: SeekBar, p: Int, usuario: Boolean) {
+                if (!usuario) return
+                activar.isChecked = true
+                eq.cambiar(prefs) { eq.preamp = p / 2.0 - 24.0 }
+                actualizar()
+            }
+        })
         margen.setOnClickListener {
             val previo = -((respuesta().maxOrNull() ?: 0f).coerceAtLeast(0f) + 1f).coerceAtMost(24f)
             eq.cambiar(prefs) { eq.preamp = previo.toDouble() }
@@ -138,9 +154,19 @@ object MandosPlus : ControlesPlus {
         fun pintar() {
             modos.removeAllViews()
             listOf("Dynamic", "Manual", "PEQ").forEachIndexed { index, titulo ->
-                val seleccionado = when (index) { 0 -> EqAvanzado.realceAutoBitrate; 1 -> eq.modo != "param" && !EqAvanzado.realceAutoBitrate; else -> eq.modo == "param" }
+                val seleccionado = when (index) {
+                    0 -> eq.modo != "param" && EqAvanzado.realceAutoBitrate
+                    1 -> eq.modo != "param" && !EqAvanzado.realceAutoBitrate
+                    else -> eq.modo == "param"
+                }
                 modos.addView(etiqueta(titulo).apply {
-                    if (seleccionado) setTextColor(getColor(R.color.mar_acento))
+                    if (seleccionado) {
+                        setTextColor(getColor(R.color.mar_acento))
+                        background = GradientDrawable().apply {
+                            cornerRadius = px(18).toFloat()
+                            setColor(getColor(R.color.pastel_lila))
+                        }
+                    }
                     setOnClickListener {
                         EqAvanzado.realceAutoBitrate = index == 0
                         eq.cambiar(prefs) {
@@ -168,9 +194,37 @@ object MandosPlus : ControlesPlus {
                 }, LinearLayout.LayoutParams(-2, px(48)).apply { marginEnd = px(6) })
             }
             if (eq.modo == "param") {
+                if (eq.filtros.size < Ecualizador.MAX_FILTROS) {
+                    bandas.addView(UiCasa.accion(act, "Añadir filtro", "${eq.filtros.size}/${Ecualizador.MAX_FILTROS}", false, "Agrega una banda paramétrica ajustable") {
+                        eq.cambiar(prefs) { eq.filtros.add(FiltroEq(1000.0, 0.0, 1.0, 0)) }
+                        activar.isChecked = true
+                        pintar()
+                    })
+                }
                 eq.filtros.take(Ecualizador.MAX_FILTROS).forEachIndexed { i, filtro ->
-                    bandas.addView(UiCasa.accion(act, "%.0f Hz".format(filtro.f), "%.1f dB · Q %.2f".format(filtro.g, filtro.q)) {
+                    val nombreTipo = when (filtro.t) { 1 -> "Estante grave"; 2 -> "Estante agudo"; else -> "Pico" }
+                    bandas.addView(UiCasa.accion(act, "%.0f Hz · %s".format(filtro.f, nombreTipo), "%.1f dB · Q %.2f".format(filtro.g, filtro.q)) {
                         val editor = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+                        var tipoElegido = filtro.t.coerceIn(0, 2)
+                        val tipos = listOf("Pico", "Estante grave", "Estante agudo")
+                        val filaTipos = LinearLayout(act)
+                        fun pintarTipos() {
+                            filaTipos.removeAllViews()
+                            tipos.forEachIndexed { tIdx, tNombre ->
+                                filaTipos.addView(etiqueta(tNombre).apply {
+                                    textSize = 13f
+                                    setTextColor(getColor(if (tipoElegido == tIdx) R.color.mar_acento else R.color.mar_texto_suave))
+                                    background = GradientDrawable().apply {
+                                        cornerRadius = px(16).toFloat()
+                                        setColor(getColor(if (tipoElegido == tIdx) R.color.pastel_menta else R.color.mar_superficie))
+                                        setStroke(px(1), getColor(R.color.mar_borde))
+                                    }
+                                    setOnClickListener { tipoElegido = tIdx; pintarTipos() }
+                                }, LinearLayout.LayoutParams(0, px(44), 1f).apply { if (tIdx > 0) marginStart = px(6) })
+                            }
+                        }
+                        pintarTipos()
+                        editor.addView(filaTipos)
                         fun campo(titulo: String, valor: Double): EditText {
                             editor.addView(etiqueta(titulo))
                             return EditText(act).apply {
@@ -190,9 +244,14 @@ object MandosPlus : ControlesPlus {
                             if (a == null || a !in 20.0..20000.0 || b == null || b !in -12.0..12.0 || c == null || c !in 0.1..12.0 || eq.filtros.getOrNull(i) != filtro) {
                                 Toast.makeText(act, "Revisa los límites del filtro.", Toast.LENGTH_SHORT).show()
                             } else {
-                                eq.cambiar(prefs) { eq.filtros[i] = filtro.copy(f = a, g = b, q = c) }
+                                eq.cambiar(prefs) { eq.filtros[i] = filtro.copy(f = a, g = b, q = c, t = tipoElegido) }
                                 activar.isChecked = true
                                 hoja.dismiss()
+                                pintar()
+                            }
+                        }.setNeutralButton("Eliminar") { _, _ ->
+                            if (i in eq.filtros.indices) {
+                                eq.cambiar(prefs) { eq.filtros.removeAt(i) }
                                 pintar()
                             }
                         }.setNegativeButton("Cancelar", null).show()
@@ -228,8 +287,23 @@ object MandosPlus : ControlesPlus {
             }
         }
         pintar()
-        DialogoCasa(act).setTitle("Sonido").setView(raiz)
-            .setPositiveButton("Listo", null).setNeutralButton("Avanzado") { _, _ -> avanzado() }.show()
+        DialogoCasa(act).setTitle("Sonido").setView(raiz).accionesFijas()
+            .setPositiveButton("Guardar") { _, _ -> eq.guardar(prefs); eq.guardarAvanzado(prefs) }
+            .setNegativeButton("Restablecer") { _, _ ->
+                eq.cambiar(prefs) {
+                    eq.preamp = 0.0
+                    eq.grave = 0.0
+                    eq.agudo = 0.0
+                    eq.filtros.clear()
+                    eq.g31.fill(0f)
+                    EqAvanzado.realceAutoBitrate = false
+                    EqAvanzado.bassBoost = 0.0
+                }
+                eq.usarPreset("Plano", prefs)
+                eq.guardarAvanzado(prefs)
+                actualizar()
+                Toast.makeText(act, "Ecualizador restablecido", Toast.LENGTH_SHORT).show()
+            }.setNeutralButton("Avanzado") { _, _ -> avanzado() }.show()
         Unit
     }
 }
