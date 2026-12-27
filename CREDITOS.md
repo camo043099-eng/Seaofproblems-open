@@ -34,3 +34,6 @@ El [generador](tools/gen_pron.py) selecciona lecturas por carácter, normaliza l
 
 Se incluye un [aviso de Unicode v3](avisos/Unicode-3.0.txt). Las versiones exactas de los tres diccionarios de entrada deben cotejarse antes de la distribución. Para regenerar las tablas, prepara los archivos indicados en la cabecera del generador y ejecuta `python tools/gen_pron.py entradas salida` en una carpeta de trabajo independiente.
 
+### Catálogos y extensiones de audio
+
+Referencia de diseño de [UMtify de UjjalMallik y colaboradores](https://github.com/UjjalMallik/UMtify/tree/38544936150c8c48ed904368084c6e57a8e3a3f6/app/src/main), GPL-3.0. Se estudiaron el catálogo, el registro y la separación entre búsqueda, resolución y comprobación de la pista. El lector de manifiestos y los controles de SOP son implementaciones propias. [Alcance y pruebas](avisos/CatalogosAudio.md).

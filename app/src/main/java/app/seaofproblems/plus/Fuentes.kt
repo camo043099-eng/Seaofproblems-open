@@ -15,9 +15,13 @@ internal data class Fuente(
     val fallos: Int = 0
 ) {
     val cuarentena get() = fallos >= 3
-    val disponible get() = activa && !cuarentena
+    val soloRepositorio get() = runCatching {
+        java.net.URI(base).host.equals("raw.githubusercontent.com", true)
+    }.getOrDefault(false)
+    val disponible get() = activa && !cuarentena && !soloRepositorio
     fun resultado(exito: Boolean) = if (!disponible) this else copy(fallos = if (exito) 0 else (fallos + 1).coerceAtMost(3))
     fun estado() = when {
+        soloRepositorio -> "Solo manifiesto · falta la API del catálogo"
         cuarentena -> "Cuarentena · 3 fallos"
         !activa -> "Desactivada"
         fallos > 0 -> "Fallos · $fallos de 3"

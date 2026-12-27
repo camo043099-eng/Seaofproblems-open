@@ -5970,6 +5970,22 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
+    private val revisarZipAudio = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) Thread {
+            val datos = runCatching {
+                checkNotNull(contentResolver.openInputStream(uri)).use { app.seaofproblems.plus.ManifiestoAudio.leer(it) }
+            }.getOrNull()
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    val mensaje = if (datos == null) "No se pudo validar el ZIP de audio." else
+                        "${datos.id} · ${datos.version}\n\nAcciones declaradas\n${datos.acciones.joinToString(", ")}\n\nSolo lectura. No se instaló ni se ejecutó código. No se concedieron permisos."
+                    DialogoCasa(this).setTitle("Revisión de extensión").setMessage(mensaje)
+                        .setPositiveButton("Volver") { _, _ -> mostrarFuentesInternasDialog() }.show()
+                }
+            }
+        }.start()
+    }
+
     private fun mostrarFuentesInternasDialog() {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(UiCasa.interruptor(
@@ -5978,9 +5994,16 @@ class MainActivity : AppCompatActivity() {
             "Por defecto solo busca FLAC en Wi-Fi para cuidar tu plan.",
             app.seaofproblems.plus.FuentesInternas.permitirEnDatos(this)
         ) { app.seaofproblems.plus.FuentesInternas.fijarPermitirEnDatos(this, it) })
-        app.seaofproblems.plus.FuentesInternas.estadoTodas(this).forEach { f ->
-            col.addView(UiCasa.accion(this, f.nombre, if (f.disponible) "Activa" else "No activa", false, f.motivo) {
-                when (f.id) {
+        val hoja = DialogoCasa(this).setTitle("Fuentes de calidad").setView(col).setNegativeButton("Cerrar", null)
+        val fuentes = app.seaofproblems.plus.FuentesInternas.estadoTodas(this)
+        col.addView(UiCasa.texto(this, "Arrastra para ordenar las consultas. La reproducción base siempre está disponible. Toca para ver detalles."))
+        val filas = fuentes.map { ItemLista(it.nombre, if (it.disponible) "Disponible" else it.motivo, 0L, null, it.id, true) }
+        val lista = ListaOrdenable.crear(this, filas, { vista, _ -> vista.visibility = View.GONE }, { orden ->
+            app.seaofproblems.plus.FuentesInternas.fijarOrden(this, orden.map { it.url })
+        }, alTocar = { fila ->
+            val f = fuentes.first { it.id == fila.url }
+            hoja.dismiss()
+            when (f.id) {
                     app.seaofproblems.plus.FuentesInternas.ID_JAMENDO -> {
                         val campo = android.widget.EditText(this).apply {
                             hint = "Tu client_id de Jamendo"
@@ -5994,20 +6017,26 @@ class MainActivity : AppCompatActivity() {
                                 mostrarFuentesInternasDialog()
                             }.setNegativeButton("Cancelar", null).show()
                     }
-                    else -> if (f.fallos > 0) {
-                        app.seaofproblems.plus.FuentesInternas.limpiarCuarentena(f.id)
-                        android.widget.Toast.makeText(this, "Cuarentena limpiada: ${f.nombre}", android.widget.Toast.LENGTH_SHORT).show()
-                        mostrarFuentesInternasDialog()
-                    }
-                }
-            })
-        }
+                else -> DialogoCasa(this).setTitle(f.nombre).setMessage(f.motivo)
+                    .setPositiveButton("Volver") { _, _ -> mostrarFuentesInternasDialog() }.show()
+            }
+        })
+        col.addView(lista, -1, dp(360))
+        col.addView(UiCasa.accion(this, "Extensiones por URL", null, false, "Añadir o administrar catálogos HTTPS") {
+            hoja.dismiss()
+            app.seaofproblems.plus.FuenteRemota.abrir(this)
+        })
+        col.addView(UiCasa.accion(this, "Revisar ZIP", null, false, "Leer el manifiesto sin ejecutar ni instalar") {
+            hoja.dismiss()
+            revisarZipAudio.launch(arrayOf("application/zip", "application/x-zip-compressed"))
+        })
         col.addView(UiCasa.accion(this, "Limpiar cuarentena", null, false, "Vuelve a intentar las fuentes que fallaron recientemente.") {
+            hoja.dismiss()
             app.seaofproblems.plus.FuentesInternas.limpiarCuarentena()
             android.widget.Toast.makeText(this, "Cuarentena limpiada", android.widget.Toast.LENGTH_SHORT).show()
             mostrarFuentesInternasDialog()
         })
-        DialogoCasa(this).setTitle("Fuentes internas de calidad").setView(col).setNegativeButton("Cerrar", null).show()
+        hoja.show()
     }
 
     private fun opcionesDeCancion() {

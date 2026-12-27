@@ -131,6 +131,10 @@ object FuenteRemota {
                 a.lifecycleScope.launch {
                     try {
                         val raiz = url(entrada.removeSuffix("/").removeSuffix("/manifest.json").removeSuffix("/"))
+                        if (raiz.host == "raw.githubusercontent.com") {
+                            aviso(a, "Esta dirección contiene archivos del repositorio. Hace falta la URL del servicio de búsqueda y reproducción.")
+                            return@launch
+                        }
                         require(raiz.query == null && fuentes(a).none { it.base == raiz.toString() })
                         val manifiesto = withContext(Dispatchers.IO) { leer(raiz.newBuilder().addPathSegment("manifest.json").build()) }
                         val nombre = manifiesto.getString("name").replace(Regex("[\\p{Cc}\\p{Cf}]"), "").trim().take(48)

@@ -19,7 +19,6 @@ import java.net.URLEncoder
 import java.text.Normalizer
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.math.abs
 
 data class EstadoFuenteInterna(
     val id: String,
@@ -48,7 +47,7 @@ object FuentesInternas {
     const val ID_JIOSAAVN = "jiosaavn"
     const val ID_YT_MUSIC = "youtube_music"
 
-    private val ORDEN_DEFECTO = listOf(ID_WEBDAV, ID_ARCHIVE, ID_JAMENDO, ID_QOBUZ, ID_LOSSLESS, ID_JIOSAAVN, ID_YT_MUSIC)
+    internal val ORDEN_DEFECTO = listOf(ID_QOBUZ, ID_LOSSLESS, ID_JIOSAAVN, ID_YT_MUSIC, ID_ARCHIVE, ID_JAMENDO, ID_WEBDAV)
 
     /** Mapea el ID interno al enum de FuentesCalidad (7 fuentes del experimento). */
     fun fuenteCalidadDe(id: String): FuenteCalidad? = when (id) {
@@ -105,12 +104,14 @@ object FuentesInternas {
 
     fun orden(ctx: Context): List<String> {
         val raw = prefs(ctx).getString(KEY_ORDEN, null) ?: return ORDEN_DEFECTO
-        val guardada = raw.split(',').map { it.trim() }.filter { it in ORDEN_DEFECTO }.distinct()
-        return (guardada + ORDEN_DEFECTO.filterNot { it in guardada }).ifEmpty { ORDEN_DEFECTO }
+        return ordenar(raw.split(','))
     }
 
+    internal fun ordenar(ids: List<String>) =
+        (ids.map { it.trim() }.filter { it in ORDEN_DEFECTO } + ORDEN_DEFECTO).distinct()
+
     fun fijarOrden(ctx: Context, nuevo: List<String>) {
-        val limpio = (nuevo.filter { it in ORDEN_DEFECTO }.distinct() + ORDEN_DEFECTO.filterNot { it in nuevo })
+        val limpio = ordenar(nuevo)
         prefs(ctx).edit().putString(KEY_ORDEN, limpio.joinToString(",")).apply()
     }
 
@@ -152,30 +153,21 @@ object FuentesInternas {
                     s?.fallos ?: 0, s?.hastaMs ?: 0L
                 )
                 ID_WEBDAV -> EstadoFuenteInterna(
-                    id, "WebDAV personal", enExp && davUrl, enExp && davUrl && !cuar,
+                    id, "WebDAV personal", false, false,
                     when {
                         !enExp -> "Desactivada en experimento"
                         !davUrl -> "Sin servidor HTTPS configurado"
                         cuar -> "En cuarentena temporal por fallos"
-                        else -> "Activa · Tu biblioteca personal HTTPS"
+                        else -> "Sin búsqueda automática disponible"
                     },
                     s?.fallos ?: 0, s?.hastaMs ?: 0L
                 )
-                ID_QOBUZ -> EstadoFuenteInterna(
-                    ID_QOBUZ, "Qobuz (experimento)", enExp, false,
-                    if (enExp) "En experimento: sin proveedor propio ni proxy verificado" else "No incluida: depende de proxy de tercero sin licencia",
-                    s?.fallos ?: 0, s?.hastaMs ?: 0L
-                )
-                ID_LOSSLESS -> EstadoFuenteInterna(
-                    ID_LOSSLESS, "Lossless FLAC (experimento)", enExp, false,
-                    if (enExp) "En experimento: sin mirrors verificados todavía" else "No incluida: comodín hosts \"*\" y proxies no verificados",
-                    s?.fallos ?: 0, s?.hastaMs ?: 0L
-                )
-                ID_JIOSAAVN -> EstadoFuenteInterna(
-                    ID_JIOSAAVN, "JioSaavn (experimento)", enExp, false,
-                    if (enExp) "En experimento: solo AAC pendiente de reemplazo propio" else "No incluida: solo AAC (no FLAC) y descifrado no autorizado",
-                    s?.fallos ?: 0, s?.hastaMs ?: 0L
-                )
+                ID_QOBUZ -> EstadoFuenteInterna(id, "Qobuz", false, false,
+                    "Falta acceso autorizado al servicio del proveedor")
+                ID_LOSSLESS -> EstadoFuenteInterna(id, "Lossless FLAC", false, false,
+                    "Sin origen de audio autorizado para esta extensión")
+                ID_JIOSAAVN -> EstadoFuenteInterna(id, "JioSaavn", false, false,
+                    "Sin servicio autorizado de reproducción")
                 else -> EstadoFuenteInterna(
                     ID_YT_MUSIC, "Catálogo base", enExp, enExp,
                     "Siempre activo · Arranque rápido Opus/AAC"
@@ -190,10 +182,12 @@ object FuentesInternas {
     internal fun norm(s: String): String =
         Normalizer.normalize(s.lowercase(Locale.ROOT), Normalizer.Form.NFD)
             .replace(Regex("\\p{Mn}+"), "")
-            .replace(Regex("\\([^)]*\\)|\\[[^]]*]"), " ")
-            .replace(Regex("\\b(official|video|audio|lyrics|lyric|remastered|remaster|hd|4k|mv|feat|ft)\\b"), " ")
             .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
             .trim()
+
+    private fun tituloNormalizado(s: String) = norm(s.replace(
+        Regex("""(?i)\s*[\[(]\s*(?:official (?:music )?(?:audio|video)|lyrics?|lyric video|video oficial|audio oficial)\s*[\])]\s*$"""), ""
+    ))
 
     internal fun coincidePista(
         tituloBuscado: String,
@@ -203,22 +197,9 @@ object FuentesInternas {
         candArtista: String,
         candDurSeg: Long?
     ): Boolean {
-        val tb = norm(tituloBuscado)
-        val tc = norm(candTitulo)
-        if (tb.length < 2 || tc.length < 2) return false
-        val tituloOk = tc == tb || tc.contains(tb) || (tb.contains(tc) && tc.length >= (tb.length * 0.65).toInt())
-        if (!tituloOk) return false
-        val ab = norm(artistaBuscado.removeSuffix(" - Topic").removeSuffix("VEVO"))
-        val ac = norm(candArtista)
-        if (ab.length >= 2 && ac.isNotBlank()) {
-            val tokens = ab.split(' ').filter { it.length >= 2 }
-            val artistaOk = ac.contains(ab) || ab.contains(ac) || tokens.any { ac.contains(it) }
-            if (!artistaOk) return false
-        }
-        if (durBuscadaSeg > 0L && candDurSeg != null && candDurSeg > 0L) {
-            if (abs(durBuscadaSeg - candDurSeg) > 10L) return false
-        }
-        return true
+        fun artista(s: String) = norm(s.trim().removeSuffix(" - Topic").removeSuffix("VEVO"))
+        val ref = Grabacion(tituloNormalizado(tituloBuscado), artista(artistaBuscado), durBuscadaSeg)
+        return ref.coincide(Grabacion(tituloNormalizado(candTitulo), artista(candArtista), candDurSeg ?: return false))
     }
 
     /**
@@ -342,12 +323,12 @@ object FuentesInternas {
             val fTitle = f.optString("title").ifBlank { name.substringBeforeLast('.') }
             val fArtist = f.optString("artist").ifBlank { f.optString("creator").ifBlank { docCreator } }
             val fDur = f.optString("length").toDoubleOrNull()?.toLong()
-            if (!coincidePista(tituloBuscado, artistaBuscado, durSeg, fTitle, fArtist.ifBlank { docTitle }, fDur)) {
+            if (!coincidePista(tituloBuscado, artistaBuscado, durSeg, fTitle, fArtist, fDur)) {
                 continue
             }
             intentos++
             val streamUrl = "https://archive.org/download/${Uri.encode(identifier)}/${Uri.encode(name, "/")}"
-            val verif = VerificadorFlujo.probar(streamUrl, ID_ARCHIVE, "Internet Archive", durSeg)
+            val verif = VerificadorFlujo.probar(streamUrl, ID_ARCHIVE, "Internet Archive", durSeg, toleranciaSeg = 3L)
             if (verif != null) return verif
         }
         return null
@@ -385,7 +366,7 @@ object FuentesInternas {
                 val streamUrl = obj.optString("audiodl").ifBlank { obj.optString("audio") }
                 if (streamUrl.isBlank() || !streamUrl.startsWith("https://")) continue
                 if (!coincidePista(titulo, artista, durSeg, name, artistName, dur)) continue
-                val verif = VerificadorFlujo.probar(streamUrl, ID_JAMENDO, "Jamendo", durSeg)
+                val verif = VerificadorFlujo.probar(streamUrl, ID_JAMENDO, "Jamendo", durSeg, toleranciaSeg = 3L)
                 if (verif != null) return verif to "OK"
             }
             null to "Jamendo: coincidencias sin FLAC válido"

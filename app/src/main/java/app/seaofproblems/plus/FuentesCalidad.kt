@@ -14,15 +14,7 @@ enum class FuenteCalidad(val visible: Boolean, val activaPorDefecto: Boolean) {
 data class CandidatoCalidad(val fuente: FuenteCalidad, val urlHttps: String, val codec: String, val bits: Int?, val frecuenciaHz: Int?)
 
 object FuentesCalidad {
-    val ordenInterno = listOf(
-        FuenteCalidad.INTERNET_ARCHIVE,
-        FuenteCalidad.JAMENDO,
-        FuenteCalidad.WEBDAV_PERSONAL,
-        FuenteCalidad.QOBUZ_EXPERIMENTO,
-        FuenteCalidad.LOSSLESS_EXPERIMENTO,
-        FuenteCalidad.JIOSAAVN_EXPERIMENTO,
-        FuenteCalidad.YOUTUBE_MUSIC_BASE
-    )
+    val ordenInterno = FuentesInternas.ORDEN_DEFECTO.map { requireNotNull(FuentesInternas.fuenteCalidadDe(it)) }
     fun esFlacVerificado(c: CandidatoCalidad): Boolean =
-        c.urlHttps.startsWith("https://") && c.codec.equals("flac", true) && (c.bits ?: 0) >= 16
+        c.urlHttps.startsWith("https://") && c.codec.equals("flac", true) && (c.bits ?: 0) in 16..32 && (c.frecuenciaHz ?: 0) in 1..655350
 }

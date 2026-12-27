@@ -125,7 +125,8 @@ object VerificadorFlujo {
         val esWav = cal.codec.equals("PCM", ignoreCase = true) && cal.esLosslessReal
         if (!esFlac && !esWav) return null
         val durMs = analisis.duracionMs
-        if (duracionEsperadaSeg > 0L && durMs != null && durMs > 0L) {
+        if (duracionEsperadaSeg > 0L) {
+            if (durMs == null || durMs <= 0L) return null
             val diff = abs(durMs / 1000L - duracionEsperadaSeg)
             if (diff > toleranciaSeg) return null
         }
@@ -139,6 +140,8 @@ object VerificadorFlujo {
         val resumen = buildString {
             append(if (esFlac) "FLAC" else "WAV/PCM")
             if (spec.isNotBlank()) append(" · $spec")
+            if (durMs != null && durMs > 0L && tamTotal > bytes.size && tamTotal < Long.MAX_VALUE / 8)
+                append(" · ≈${tamTotal * 8 / durMs} kbps")
             append(" · $fuenteNombre (cabecera validada)")
         }
         return FlujoVerificado(
