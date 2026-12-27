@@ -4503,7 +4503,13 @@ class MainActivity : AppCompatActivity() {
         })
 
         if (esTv) raiz.setBackgroundColor(colorDe(R.color.mar_fondo))   // TV: Ajustes con fondo sólido, sin ver el Perfil detrás
-        dialogo = DialogoCasa(this).setPantallaCompleta().setView(raiz).show()
+        dialogo = DialogoCasa(this).setPantallaCompleta().setView(raiz).alVolver {
+            when {
+                caja.visibility == View.GONE -> { mostrarIndice(); true }
+                caja.text.isNotEmpty() -> { caja.setText(""); true }
+                else -> false
+            }
+        }.show()
         seccionInicial?.let { n -> secciones.firstOrNull { it.nombre == n }?.let { sec -> mostrarSeccion(sec, ::mostrarIndice, cuerpo, titulo, flecha, caja) } }
     }
 
@@ -6048,6 +6054,17 @@ class MainActivity : AppCompatActivity() {
         opcion(R.drawable.ic_op_imagen, "Diseño del reproductor") {
             (ivCaratula as? PortadaInicio)?.let { app.seaofproblems.plus.editarPanel(this, it) }
         }
+        if (!local) {
+            opcion(R.drawable.ic_nav_inicio, "Abrir artista") { abrirCanalDeActual() }
+            opcion(R.drawable.ic_op_imagen, "Buscar álbum del artista") {
+                val autor = itemActual?.canal.orEmpty().removeSuffix(" - Topic")
+                minimizarMusica()
+                tipoBusquedaMusica = "albumes"
+                mostrarBusqueda(true)
+                etBuscar.setText(autor)
+                btnBuscar.performClick()
+            }
+        }
         opcion(R.drawable.ic_op_audio, "Ruta de audio") { mostrarInfoAudioDialog() }
         opcion(R.drawable.ic_op_ecualizador, "Ecualizador") { mostrarMenuReproductor("ecualizador") }
         opcion(R.drawable.ic_op_lista, "Letra y traducción") { abrirLetraPlus() }
@@ -6129,7 +6146,9 @@ class MainActivity : AppCompatActivity() {
             .filter { it.isNotBlank() }.distinct().joinToString(" → ").ifEmpty { "Sin datos" }
         return app.seaofproblems.plus.RutaAudioVista.Estado(origenTxt, formato, pcm, Ecualizador.nombreRuta(),
             if (origenTxt == "Biblioteca del dispositivo") "Se reproduce el archivo del dispositivo." else mejoraTxt,
-            info, codec == MimeTypes.AUDIO_FLAC && etiqueta?.second != true, player?.isPlaying == true)
+            listOfNotNull(itemActual?.titulo, af?.channelCount?.takeIf { it > 0 }?.let { "$it canales" },
+                info, if (Ecualizador.encendido && !EqAvanzado.bypassActivoAhora) "Bit a bit · No, ecualización activa"
+                else "Bit a bit · Sin verificación de la salida física").joinToString("\n"), codec == MimeTypes.AUDIO_FLAC && etiqueta?.second != true, player?.isPlaying == true)
     }
 
     private fun mostrarColasGuardadasDialog(alCargar: () -> Unit) {
@@ -12212,6 +12231,44 @@ class MainActivity : AppCompatActivity() {
     private var discoFavorito = false
     private var colorDisco = 0
 
+    internal fun gestoPortada(arte: View, controles: List<View>) {
+        var inicioX = 0f
+        var inicioY = 0f
+        var movido = false
+        val umbral = android.view.ViewConfiguration.get(this).scaledTouchSlop
+        arte.contentDescription = "Mostrar u ocultar controles"
+        arte.setOnClickListener {
+            val ocultar = controles.any { it.visibility == View.VISIBLE }
+            controles.forEach {
+                if (it.visibility != View.GONE) it.visibility = if (ocultar) View.INVISIBLE else View.VISIBLE
+            }
+        }
+        arte.setOnTouchListener { v, ev ->
+            when (ev.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    inicioX = ev.rawX; inicioY = ev.rawY; movido = false
+                    v.parent.requestDisallowInterceptTouchEvent(true)
+                }
+                android.view.MotionEvent.ACTION_POINTER_DOWN -> movido = true
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    if (kotlin.math.abs(ev.rawY - inicioY) > umbral || kotlin.math.abs(ev.rawX - inicioX) > umbral) movido = true
+                }
+                android.view.MotionEvent.ACTION_UP -> {
+                    v.parent.requestDisallowInterceptTouchEvent(false)
+                    val dy = ev.rawY - inicioY
+                    val dx = ev.rawX - inicioX
+                    when {
+                        dy > dp(52) && dy > kotlin.math.abs(dx) -> minimizarMusica()
+                        kotlin.math.abs(dx) > dp(68) && kotlin.math.abs(dx) > kotlin.math.abs(dy) -> soltarCaratula(dx, 0f, true)
+                        !movido && kotlin.math.abs(dx) <= umbral && kotlin.math.abs(dy) <= umbral -> v.performClick()
+                    }
+                }
+                android.view.MotionEvent.ACTION_CANCEL -> v.parent.requestDisallowInterceptTouchEvent(false)
+            }
+            true
+        }
+    }
+
     private fun instalarDisco(arte: PortadaInicio) {
         val scroll = scrollMusica as android.widget.ScrollView
         val marco = android.widget.FrameLayout(this)
@@ -12231,7 +12288,6 @@ class MainActivity : AppCompatActivity() {
                 "eq" -> mostrarMenuReproductor("ecualizador")
                 "ruta" -> mostrarInfoAudioDialog()
                 "cola" -> mostrarColaUnica()
-                "diseno" -> app.seaofproblems.plus.editarPanel(this,arte)
                 "artista" -> abrirCanalDeActual()
             }
         }, { f ->
@@ -12339,8 +12395,9 @@ class MainActivity : AppCompatActivity() {
         ivCaratula.clipToOutline = esTv
         if (!esTv) (ivCaratula as? PortadaInicio)?.let { arte ->
             instalarDisco(arte)
-            arte.contentDescription = "Diseñar portada"
-            arte.setOnClickListener { app.seaofproblems.plus.editarPanel(this, arte) }
+            arte.contentDescription = "Mostrar u ocultar controles"
+            gestoPortada(arte, listOf(R.id.btnMusPrev, R.id.btnMusRew, R.id.btnMusPlay, R.id.btnMusFwd, R.id.btnMusNext)
+                .map { findViewById<View>(it) })
         }
         if (!esTv) {
             (contenidoMusica as? ViewGroup)?.clipToPadding = false
@@ -13330,17 +13387,27 @@ class MainActivity : AppCompatActivity() {
         pintarBotonPortada()
     }
 
+    internal fun vidrioSop(radio: Int, hoja: Boolean = false): android.graphics.drawable.GradientDrawable {
+        val superficie = colorDe(R.color.mar_superficie)
+        val tono = colorDisco.takeUnless { it == 0 } ?: colorDe(R.color.pastel_menta)
+        val opaco = rendimientoActivo()
+        fun capa(porcentaje: Int, alpha: Int) = androidx.core.graphics.ColorUtils.setAlphaComponent(
+            PaletaArte.mezclar(superficie, tono, porcentaje), if (opaco) 255 else alpha)
+        val r = dp(radio).toFloat()
+        return android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+            intArrayOf(capa(4, 249), capa(14, if (radio == 0) 246 else 221), capa(7, 242))).apply {
+            if (hoja) cornerRadii = floatArrayOf(r,r,r,r,0f,0f,0f,0f) else cornerRadius = r
+            if (radio > 0) setStroke(dp(1), capa(24, 180))
+        }
+    }
+
     private fun pintarMini(muestra: Int) {
         if (esTv || isDestroyed || isFinishing) return
         val claro = colorDe(R.color.mar_superficie)
         val tenue = PaletaArte.mezclar(claro, muestra, 10)
         val acento = PaletaArte.acento(muestra, tenue)
-        layoutMini.background = android.graphics.drawable.GradientDrawable(
-            android.graphics.drawable.GradientDrawable.Orientation.TL_BR, intArrayOf(claro, tenue)
-        ).apply {
-            cornerRadius = dp(22).toFloat()
-            setStroke(dp(1), PaletaArte.mezclar(claro, acento, 27))
-        }
+        layoutMini.background = vidrioSop(22)
+        if (::layoutBarra.isInitialized) app.seaofproblems.plus.InicioPlus.actualizarCristal(layoutBarra, this)
         btnMiniPlay.background = botonArte(acento)
         btnMiniPlay.setColorFilter(PaletaArte.tinta(acento))
         franjaMini?.colorAvance = acento
@@ -17612,6 +17679,65 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun cargarPerfilMusical(nombre: String) {
+        val turno = canalGen
+        canalTabs = emptyList()
+        canalFilaTabs.removeAllViews()
+        canalDescripcion.visibility = View.GONE
+        canalNombre.text = nombre
+        canalNombre.textSize = 26f
+        canalTituloLista.text = "Canciones principales"
+        canalTituloLista.visibility = View.VISIBLE
+        fun accion(rotulo: String, tarea: (TextView) -> Unit) {
+            canalFilaTabs.addView(TextView(this).apply {
+                text = rotulo
+                gravity = android.view.Gravity.CENTER
+                textSize = 14f
+                setTextColor(colorDe(R.color.mar_texto))
+                setPadding(dp(14),0,dp(14),0)
+                background = vidrioSop(19)
+                setOnClickListener { tarea(this) }
+            }, LinearLayout.LayoutParams(-2,dp(36)).apply { marginEnd = dp(8) })
+        }
+        Thread {
+            fun delArtista(item: ItemLista) = item.canal.orEmpty().removeSuffix(" - Topic")
+                .split(",", " & ", " y ").any { it.trim().equals(nombre, true) } ||
+                item.canal.orEmpty().removeSuffix(" - Topic").equals(nombre,true)
+            val canciones = app.seaofproblems.plus.CatalogoPlus.buscar(nombre,false).filter(::delArtista)
+            val discos = app.seaofproblems.plus.CatalogoPlus.buscar(nombre,true).filter(::delArtista)
+            runOnUiThread {
+                if (turno != canalGen || isDestroyed || isFinishing) return@runOnUiThread
+                fun mostrar(filas: List<ItemLista>, titulo: String) {
+                    canalTituloLista.text = titulo
+                    canalItems.clear()
+                    canalItems.addAll(filas)
+                    canalAdapter?.reemplazar(filas)
+                    canalLista.adapter = canalAdapter
+                    canalEstado.visibility = if (filas.isEmpty()) View.VISIBLE else View.GONE
+                    if (filas.isEmpty()) canalEstado.text = "Sin resultados verificados para este artista"
+                }
+                fun tocar(cola: List<ItemLista>) {
+                    val primera = cola.firstOrNull() ?: return
+                    ocultarCanalPorRepro()
+                    iniciarReproduccion(primera, origen = cola)
+                }
+                if (canciones.isNotEmpty()) {
+                    accion("Reproducir") { tocar(canciones) }
+                    accion("Aleatorio") { tocar(canciones.shuffled()) }
+                }
+                fun favorito() = artistasQueGustan().any { it.equals(nombre,true) }
+                accion(if (favorito()) "★ Favorito" else "☆ Favorito") { boton ->
+                    val previos = artistasQueGustan()
+                    guardarArtistasQueGustan(if (favorito()) previos.filterNot { it.equals(nombre,true) } else previos + nombre)
+                    boton.text = if (favorito()) "★ Favorito" else "☆ Favorito"
+                }
+                accion("Canciones") { mostrar(canciones,"Canciones principales") }
+                accion("Álbumes y sencillos") { mostrar(discos,"Álbumes y sencillos") }
+                if (canciones.isEmpty()) mostrar(discos,"Álbumes y sencillos") else mostrar(canciones,"Canciones principales")
+            }
+        }.start()
+    }
+
     private fun pintarCabeceraCanal(info: org.schabi.newpipe.extractor.channel.ChannelInfo) {
         canalInfo = info
         canalNombre.text = info.name ?: ""
@@ -17627,7 +17753,7 @@ class MainActivity : AppCompatActivity() {
         val desc = info.description?.takeIf { it.isNotBlank() }
         canalDescripcion.text = desc ?: ""
         canalDescripcion.visibility = if (desc == null) View.GONE else View.VISIBLE
-        val banner = info.banners?.maxByOrNull { it.width }?.url
+        val banner = info.banners?.maxByOrNull { it.width }?.url ?: if (modoMusica) info.avatars?.maxByOrNull { it.height }?.url else null
         cargarImagenUrl(this, okHttpClient, canalBanner, banner)
         val av = info.avatars?.maxByOrNull { it.height }?.url
         cargarImagenUrl(this, okHttpClient, canalAvatar, av)
@@ -17641,6 +17767,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         // Pestañas que de verdad existen. v0.26.5 no trae una pestaña «Inicio»/principal, así que no se muestra
+        if (modoMusica && !esTv) {
+            cargarPerfilMusical(info.name.orEmpty().removeSuffix(" - Topic"))
+            return
+        }
         val etiquetas = listOf("videos" to "Vídeos", "shorts" to "Shorts", "livestreams" to "En directo", "playlists" to "Listas", "publicaciones" to "Publicaciones")
         val existentes = info.tabs ?: emptyList()
         val hVideos = existentes.firstOrNull { it.contentFilters?.contains("videos") == true }
@@ -19060,7 +19190,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         // Reproducir: la vista de canal se oculta conservando su posición para volver a ella al minimizar
-        val origen = if (canalListaUrl != null) canalItems.toList() else null
+        val origen = if (canalListaUrl != null || modoMusica) canalItems.toList() else null
         ocultarCanalPorRepro()
         iniciarReproduccion(item, origen = origen)
     }
@@ -19099,6 +19229,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun abrirPaginaLista(titulo: String, url: String?, itemsLocales: List<ItemLista>?, portada: String?, fuente: String? = null, volver: (() -> Unit)? = null) {
         val gen = ++listaGen
+        val musical = modoMusica && url != null && !esTv
         cerrarCanal(); salirDeVista(); detenerPrevia()
         vistaActual = "lista"; busquedaActiva = false; actualizarPestanas(); mostrarLista()
         btnBorrarHistorial.visibility = View.GONE
@@ -19150,13 +19281,17 @@ class MainActivity : AppCompatActivity() {
             outlineProvider = object : android.view.ViewOutlineProvider() { override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, (10 * android.content.res.Resources.getSystem().displayMetrics.density)) } }
         }
         val ancho = resources.displayMetrics.widthPixels - dp(32)
-        cab.addView(portadaView, LinearLayout.LayoutParams(ancho, ancho * 9 / 16))
+        val lado = if (musical) minOf(ancho, dp(280)) else ancho
+        cab.addView(portadaView, LinearLayout.LayoutParams(lado, if (musical) lado else ancho * 9 / 16).apply {
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+        })
         val tvTitulo = TextView(this).apply { text = titulo; textSize = 24f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(colorDe(R.color.mar_texto)); setPadding(0, dp(12), 0, dp(4)) }
         cab.addView(tvTitulo)
         // Avatar y «de {perfil}»
         val filaAutor = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
         filaAutor.addView(TextView(this).apply { gravity = android.view.Gravity.CENTER; textSize = 12f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt()); estilizarCirculo(this, perfilActivo) }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(8) })
         filaAutor.addView(TextView(this).apply { text = "de ${perfilActivo.nombre}"; textSize = 14f; setTextColor(colorDe(R.color.mar_texto)) })
+        if (musical) filaAutor.visibility = View.GONE
         cab.addView(filaAutor)
         val tvLinea = TextView(this).apply { textSize = 14f; setTextColor(colorDe(R.color.mar_texto_suave)); setPadding(0, dp(4), 0, 0) }
         cab.addView(tvLinea)
@@ -19177,6 +19312,10 @@ class MainActivity : AppCompatActivity() {
             else { colaNombre = listaTitulo; colaNombreTam = l.size; iniciarReproduccion(l.first(), origen = l) }
         }.also { if (esTv) marcarFocoInicialTv(it) }
         filaAcciones.addView(btnReprTodo, LinearLayout.LayoutParams(-2, dp(48)).apply { marginEnd = dp(10) })
+        if (musical) filaAcciones.addView(boton("Aleatorio", null, false) {
+            val orden = listaFiltrada().shuffled()
+            orden.firstOrNull()?.let { iniciarReproduccion(it, origen = orden) }
+        }, LinearLayout.LayoutParams(-2,dp(48)))
         val accionesBtns = ArrayList<View>().apply { add(btnReprTodo) }
         // Listas propias: reordenar arrastrando (el orden se guarda al soltar y es el que manda al reproducir)
         if (fuente != null && fuente.startsWith("sea:")) {
@@ -19252,7 +19391,10 @@ class MainActivity : AppCompatActivity() {
         var totalLista = -1L
         fun pintarLinea() {
             val n = if (totalLista >= 0) totalLista else listaItems.size.toLong()
-            tvLinea.text = "Lista de reproducción • $n ${if (n == 1L) "vídeo" else "vídeos"}"
+            tvLinea.text = if (musical) listOfNotNull(listaItems.firstOrNull()?.canal, "$n pistas",
+                if (n > 0 && n == listaItems.size.toLong() && listaItems.all { it.duracionSeg > 0 })
+                    textoDuracionLarga(listaItems.sumOf { it.duracionSeg }) else null).joinToString(" · ")
+            else "Lista de reproducción • $n ${if (n == 1L) "vídeo" else "vídeos"}"
         }
         aplicarFiltroLista = { interno.reemplazar(listaFiltrada()); searchResults = listaFiltrada(); listView.setSelection(0) }
         pintarLinea()
@@ -19276,7 +19418,7 @@ class MainActivity : AppCompatActivity() {
         Thread {
             try {
                 val pl = org.schabi.newpipe.extractor.playlist.PlaylistInfo.getInfo(NewPipe.getService("YouTube"), url)
-                val items = ShortsDetector.enriquecerListaSync(applicationContext, pl.relatedItems.mapNotNull { infoItemToItemLista(it, false) }, okHttpClient)
+                val items = if (musical) pl.relatedItems.mapNotNull { infoItemToItemLista(it, true) } else ShortsDetector.enriquecerListaSync(applicationContext, pl.relatedItems.mapNotNull { infoItemToItemLista(it, false) }, okHttpClient)
                 val pag = if (pl.hasNextPage()) pl.nextPage else null
                 runOnUiThread {
                     if (gen != listaGen) return@runOnUiThread
@@ -22316,7 +22458,14 @@ class MainActivity : AppCompatActivity() {
 
     /** Aplica los filtros de YouTube a la lista de resultados con los datos que trae cada uno (duración, fecha, directo, vistas). */
     private fun aplicarFiltrosBusqueda(l: List<ItemLista>): List<ItemLista> {
-        if (modoMusica) return l
+        if (modoMusica) return l.filter { fila ->
+            when (tipoBusquedaMusica) {
+                "artistas" -> fila.esCanal
+                "listas", "albumes" -> !fila.esCanal && esUrlLista(fila.url)
+                else -> fila.esMusica && !fila.esCanal && !fila.esDirecto && !esUrlLista(fila.url) &&
+                    fila.duracionSeg > 0 && !fila.url.contains("/shorts/")
+            }
+        }
         var r = l
         if (tipoBusquedaVideos == "shorts") {
             r = r.filter { !it.esCanal && !it.esDirecto && it.duracionSeg in 0..90 }.map { it.copy(esShortMarca = true) }
@@ -22414,7 +22563,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun chipsTipoBusqueda(): View {
         if (!modoMusica && !esTv) return chipsBusquedaVideos()
-        val tipos = if (modoMusica) listOf("canciones" to "Canciones", "artistas" to "Artistas", "listas" to "Listas")
+        val tipos = if (modoMusica) listOf("canciones" to "Canciones", "artistas" to "Artistas", "albumes" to "Álbumes", "listas" to "Listas")
             else listOf("todo" to "Todo", "videos" to "Videos", "shorts" to "Shorts", "canales" to "Canales", "listas" to "Listas")
         val actual = if (modoMusica) tipoBusquedaMusica else tipoBusquedaVideos
         val fila = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(6), dp(4), dp(6)); if (esTv) { clipChildren = false; clipToPadding = false } }
@@ -22532,7 +22681,7 @@ class MainActivity : AppCompatActivity() {
                 // Filtro según la sección: Música = "music_songs", Videos = "videos" (constantes reales de YoutubeSearchQueryHandlerFactory);
                 // SoundCloud: "tracks" (SoundcloudSearchQueryHandlerFactory.TRACKS)
                 val filtro = if (enSoundCloud) Sitios.FILTRO_PISTAS else if (isMusic) when (tipoBusquedaMusica) {
-                    "artistas" -> "music_artists"; "listas" -> "music_playlists"; else -> "music_songs"
+                    "artistas" -> "music_artists"; "albumes" -> "music_albums"; "listas" -> "music_playlists"; else -> "music_songs"
                 } else if (hayFiltrosExtra()) "videos" else when (tipoBusquedaVideos) { "canales" -> "channels"; "listas" -> "playlists"; "todo" -> "all"; else -> "videos" }
 
                 val claveCache = if (isMusic && !enSoundCloud && !paraInicio) "$filtro|${texto.trim().lowercase()}" else null
@@ -22558,13 +22707,14 @@ class MainActivity : AppCompatActivity() {
                     (filtro=="music_songs" || (filtro=="videos" && tipoBusquedaVideos=="videos" && !hayFiltrosExtra())))
                     EnsayoPropio.abrir(externalCacheDir,"buscar") else null
                 val propia = ensayoBusqueda?.let { runCatching { ConsultasPropias.buscar(texto,isMusic) }.getOrNull() }
-                val usarPropia = ensayoBusqueda?.preferir==true && !propia?.filas.isNullOrEmpty()
+                val usarPropia = !isMusic && ensayoBusqueda?.preferir==true && !propia?.filas.isNullOrEmpty()
 
                 var searchExtractor = if (usarPropia) null else try {
-                    val consultaInit = if (isMusic && !enSoundCloud && filtro == "music_songs") "$texto audio" else if (!isMusic && tipoBusquedaVideos == "shorts") "$texto #shorts" else texto
-                    val filtroInit = if (isMusic && !enSoundCloud && filtro == "music_songs") "videos" else filtro
+                    val consultaInit = if (!isMusic && tipoBusquedaVideos == "shorts") "$texto #shorts" else texto
+                    val filtroInit = filtro
                     service.getSearchExtractor(consultaInit, listOf(filtroInit), "")
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    if (isMusic) throw e
                     service.getSearchExtractor(texto)
                 }
 
@@ -22578,17 +22728,7 @@ class MainActivity : AppCompatActivity() {
                         ex.initialPage.items
                     }
                 } catch (eMusica: Exception) {
-                    if (!isMusic || enSoundCloud) throw eMusica
-                    // Si YouTube Music (music_songs / WEB_REMIX) rechaza o falla en v0.27.1, respaldar con búsqueda YouTube estándar
-                    val consultaRespaldo = if (filtro == "music_songs") "$texto audio" else texto
-                    val exRespaldo = try {
-                        service.getSearchExtractor(consultaRespaldo, listOf("videos"), "")
-                    } catch (_: Exception) {
-                        service.getSearchExtractor(consultaRespaldo)
-                    }
-                    exRespaldo.fetchPage()
-                    searchExtractor = exRespaldo
-                    exRespaldo.initialPage.items
+                    throw eMusica
                 }
                 val filas = propia?.items(isMusic).orEmpty()
                 val pagina1 = aplicarFiltrosBusqueda(if (usarPropia) filas else items.mapNotNull { convertirResultado(it, isMusic) })

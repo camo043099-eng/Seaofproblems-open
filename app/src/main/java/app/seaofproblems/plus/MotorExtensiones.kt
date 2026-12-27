@@ -188,6 +188,8 @@ object MotorExtensiones {
                 VerificadorFlujo.probar(streamUrl, fuenteId, origenEtiqueta, durSeg, toleranciaSeg = 4L, cabecerasExtra = headers)
             } else null
 
+            if (esFlacDeclarado && verif?.esFlacReal != true)
+                return null to "FLAC sin cabecera y duración verificadas"
             val flujo = verif ?: FlujoVerificado(
                 url = streamUrl,
                 fuenteId = fuenteId,
@@ -198,7 +200,7 @@ object MotorExtensiones {
                 frecuenciaHz = srDecl,
                 canales = 2,
                 duracionMs = candDurMs ?: if (durSeg > 0L) durSeg * 1000L else null,
-                esLossless = esFlacDeclarado,
+                esLossless = false,
                 esFlacReal = verif?.esFlacReal == true,
                 resumen = buildString {
                     append(codecDecl.ifBlank { if (esFlacDeclarado) "FLAC" else "AAC" })

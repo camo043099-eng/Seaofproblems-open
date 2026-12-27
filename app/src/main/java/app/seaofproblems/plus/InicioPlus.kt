@@ -45,7 +45,7 @@ internal object InicioPlus {
             tag = "navegacion_musical"
             with(ctx) {
                 val diametro = dp(52)
-                base.background = fondo(R.color.mar_superficie, 30)
+                base.background = (ctx as? MainActivity)?.vidrioSop(30) ?: fondo(R.color.mar_superficie, 30)
                 base.alpha = .94f
                 addView(base, LayoutParams(-1, diametro, Gravity.CENTER_VERTICAL).apply { marginEnd = dp(60) })
                 seleccion.background = fondo(R.color.pastel_menta, 26)
@@ -149,6 +149,10 @@ internal object InicioPlus {
             dock.perfil.setImageDrawable(foto)
         }
         dock.cambiar(activo, plegado, reducir)
+    }
+
+    fun actualizarCristal(barra: View, act: MainActivity) {
+        barra.findViewWithTag<Navegacion>("navegacion_musical")?.base?.background = act.vidrioSop(30)
     }
 
     fun limpiarFotoPerfil(barra: LinearLayout) {

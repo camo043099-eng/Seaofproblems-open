@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.View
 import android.widget.*
 import androidx.media3.common.Player
 import app.seaofproblems.*
@@ -67,10 +68,11 @@ object MandosPlus : ControlesPlus {
         }
         val destino = candidatos.single().activityInfo
         DialogoCasa(act).setTitle("Guardar en el teléfono")
-            .setMessage("La extensión instalada recibirá el enlace de esta pista. Continúa solo si confías en ella.")
+            .setMessage("La extensión instalada recibirá el título, artista y enlace de esta pista. Continúa solo si confías en ella.")
             .setPositiveButton("Continuar") { _, _ ->
                 runCatching {
                     act.startActivity(pedido.setClassName(destino.packageName, destino.name)
+                        .putExtra(Intent.EXTRA_TITLE, item?.titulo).putExtra("artista", item?.canal)
                         .putExtra(Intent.EXTRA_TEXT, enlace.toString()))
                 }.onFailure { Toast.makeText(act, "No se pudo abrir la extensión.", Toast.LENGTH_LONG).show() }
             }.setNegativeButton("Cancelar", null).show()
@@ -107,10 +109,7 @@ object MandosPlus : ControlesPlus {
         }
         raiz.addView(activar)
         val curva = CurvaEqVista(act, getColor(R.color.mar_acento), getColor(R.color.mar_texto_suave))
-        curva.background = GradientDrawable().apply {
-            cornerRadius = px(20).toFloat()
-            setColor(getColor(R.color.mar_elevada))
-        }
+        curva.background = act.vidrioSop(20)
         curva.setPadding(px(8), px(8), px(8), px(8))
         raiz.addView(curva, LinearLayout.LayoutParams(-1, px(154)).apply { topMargin = px(10) })
         val margen = etiqueta("")
@@ -142,6 +141,67 @@ object MandosPlus : ControlesPlus {
                 actualizar()
             }
         })
+        activar.setOnCheckedChangeListener { _, valor -> eq.encender(valor, prefs); actualizar() }
+        val posicion = etiqueta("")
+        fun rotularBalance() {
+            val lado = if (eq.balance < 0) "Izquierda" else if (eq.balance > 0) "Derecha" else "Centro"
+            posicion.text = "Balance · $lado · ${kotlin.math.abs(eq.balance * 100).toInt()} %"
+        }
+        rotularBalance()
+        raiz.addView(posicion)
+        raiz.addView(SeekBar(act).apply {
+            max = 200
+            progress = (100 + eq.balance * 100).toInt()
+            contentDescription = "Balance izquierdo y derecho"
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onStartTrackingTouch(bar: SeekBar) { activar.isChecked = true }
+                override fun onStopTrackingTouch(bar: SeekBar) { eq.guardar(prefs) }
+                override fun onProgressChanged(bar: SeekBar, v: Int, usuario: Boolean) {
+                    if (usuario) { eq.cambiar(prefs) { eq.balance = (v-100)/100.0 }; rotularBalance() }
+                }
+            })
+        }, -1, px(44))
+        val tono = etiqueta("")
+        fun rotularTono() {
+            tono.text = "Graves %+.1f dB · Agudos %+.1f dB".format(eq.grave, eq.agudo)
+        }
+        rotularTono()
+        raiz.addView(tono)
+        raiz.addView(object : View(act) {
+            private val lapiz = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            init {
+                background = act.vidrioSop(16)
+                contentDescription = "Mapa de tono. Horizontal para graves y vertical para agudos"
+                setOnTouchListener { vista, evento ->
+                    when (evento.actionMasked) {
+                        android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_MOVE -> {
+                            vista.parent.requestDisallowInterceptTouchEvent(true)
+                            activar.isChecked = true
+                            val x = (evento.x / width.coerceAtLeast(1)).coerceIn(0f,1f)
+                            val y = (evento.y / height.coerceAtLeast(1)).coerceIn(0f,1f)
+                            eq.cambiar(prefs) { eq.grave = x * 24.0 - 12; eq.agudo = 12 - y * 24.0 }
+                            rotularTono()
+                            actualizar()
+                            invalidate()
+                        }
+                        android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                            vista.parent.requestDisallowInterceptTouchEvent(false)
+                            eq.guardar(prefs)
+                        }
+                    }
+                    true
+                }
+            }
+            override fun onDraw(c: android.graphics.Canvas) {
+                lapiz.color = acento
+                lapiz.alpha = 70
+                lapiz.strokeWidth = px(1).toFloat()
+                c.drawLine(0f,height/2f,width.toFloat(),height/2f,lapiz)
+                c.drawLine(width/2f,0f,width/2f,height.toFloat(),lapiz)
+                lapiz.alpha = 255
+                c.drawCircle(((eq.grave+12)*width/24).toFloat(), ((12-eq.agudo)*height/24).toFloat(),px(7).toFloat(),lapiz)
+            }
+        }, -1, px(94))
         margen.setOnClickListener {
             val previo = -((respuesta().maxOrNull() ?: 0f).coerceAtLeast(0f) + 1f).coerceAtMost(24f)
             eq.cambiar(prefs) { eq.preamp = previo.toDouble() }
@@ -320,6 +380,7 @@ object MandosPlus : ControlesPlus {
             .setNegativeButton("Restablecer") { _, _ ->
                 eq.cambiar(prefs) {
                     eq.preamp = 0.0
+                    eq.balance = 0.0
                     eq.grave = 0.0
                     eq.agudo = 0.0
                     eq.filtros.clear()

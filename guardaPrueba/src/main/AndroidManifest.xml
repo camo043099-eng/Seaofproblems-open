@@ -1,9 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
-    <application android:label="Guardado de prueba" android:allowBackup="false"
+    <application android:label="Guardar con SOP" android:allowBackup="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:networkSecurityConfig="@xml/red">
-        <activity android:name=".Ensayo" android:exported="true">
+        <activity android:name=".Ensayo" android:exported="false"/>
+        <activity android:name=".Guardar" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>

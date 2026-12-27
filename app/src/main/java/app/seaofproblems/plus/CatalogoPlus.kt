@@ -47,7 +47,7 @@ internal object CatalogoPlus {
             "Novedades" to nuevos.await().filter { n -> publicados.none { it.url == n.url } })
     }
 
-    private fun buscar(consulta: String, album: Boolean): List<ItemLista> = try {
+    internal fun buscar(consulta: String, album: Boolean): List<ItemLista> = try {
         val filtro = if (album) "music_albums" else "music_songs"
         val extractor = NewPipe.getService("YouTube").getSearchExtractor(consulta, listOf(filtro), "")
         extractor.fetchPage()

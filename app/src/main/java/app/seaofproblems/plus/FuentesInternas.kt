@@ -225,8 +225,18 @@ object FuentesInternas {
         candDurSeg: Long?
     ): Boolean {
         fun artista(s: String) = norm(s.trim().removeSuffix(" - Topic").removeSuffix("VEVO"))
-        val ref = Grabacion(tituloNormalizado(tituloBuscado), artista(artistaBuscado), durBuscadaSeg)
-        return ref.coincide(Grabacion(tituloNormalizado(candTitulo), artista(candArtista), candDurSeg ?: return false))
+        fun creditos(texto: String) = texto.split(Regex("""(?i)\s*[,;]\s*|\s+(?:y|&|feat\.?|ft\.?)\s+"""))
+            .map { artista(it) }.filter { it.isNotBlank() }.toSet()
+        val autor = artista(artistaBuscado)
+        val candidato = artista(candArtista)
+        if (autor != candidato) {
+            val pedidos = creditos(artistaBuscado)
+            val obtenidos = creditos(candArtista)
+            val comunes = pedidos.intersect(obtenidos)
+            if (comunes.size < 2 || (comunes != pedidos && comunes != obtenidos)) return false
+        }
+        val ref = Grabacion(tituloNormalizado(tituloBuscado), autor, durBuscadaSeg)
+        return ref.coincide(Grabacion(tituloNormalizado(candTitulo), autor, candDurSeg ?: return false))
     }
 
     /**
@@ -248,14 +258,35 @@ object FuentesInternas {
                 motivos += "$id en cuarentena"
                 continue
             }
+            val inicio = android.os.SystemClock.elapsedRealtime()
+            fun anotar(resultado: Pair<FlujoVerificado?, String>) {
+                val nombre = when (id) {
+                    ID_QOBUZ -> "Qobuz"
+                    ID_LOSSLESS -> "Lossless FLAC"
+                    ID_JIOSAAVN -> "JioSaavn"
+                    ID_ARCHIVE -> "Internet Archive"
+                    else -> "Jamendo"
+                }
+                val motivo = resultado.second.lowercase(Locale.ROOT)
+                val estado = resultado.first?.resumen ?: when {
+                    "cabecera" in motivo -> "FLAC sin verificar"
+                    "coincidencia estricta" in motivo -> "título, créditos o duración incompatibles"
+                    "timeout" in motivo || "tiempo" in motivo -> "tiempo agotado"
+                    "http" in motivo -> "error del servicio"
+                    "sin resultado" in motivo || "sin flac" in motivo -> "sin coincidencia"
+                    else -> "sin audio verificable"
+                }
+                val ms = android.os.SystemClock.elapsedRealtime() - inicio
+                motivos += "$nombre · $estado · $ms ms"
+            }
             when (id) {
                 ID_ARCHIVE -> {
                     val res = buscarInternetArchive(titulo, artista, durSeg)
+                    anotar(res)
                     if (res.first != null) {
                         registrarResultado(ID_ARCHIVE, true)
-                        return res.first to "FLAC verificado desde Internet Archive"
+                        return res.first to motivos.joinToString("\n")
                     }
-                    motivos += res.second
                 }
                 ID_JAMENDO -> {
                     val cid = jamendoClientId(ctx)
@@ -264,11 +295,11 @@ object FuentesInternas {
                         continue
                     }
                     val res = buscarJamendo(cid, titulo, artista, durSeg)
+                    anotar(res)
                     if (res.first != null) {
                         registrarResultado(ID_JAMENDO, true)
-                        return res.first to "FLAC verificado desde Jamendo"
+                        return res.first to motivos.joinToString("\n")
                     }
-                    motivos += res.second
                 }
                 ID_WEBDAV -> {
                     // Solo si el usuario configuró servidor HTTPS personal.
@@ -279,26 +310,26 @@ object FuentesInternas {
                 }
                 ID_QOBUZ, ID_LOSSLESS -> {
                     val res = MotorExtensiones.consultar(ctx, id, titulo, artista, durSeg)
+                    anotar(res)
                     if (res.first != null) {
                         registrarResultado(id, true)
-                        return res.first to "${res.first!!.fuenteNombre} · ${res.first!!.resumen}"
+                        return res.first to motivos.joinToString("\n")
                     }
-                    motivos += res.second
                 }
                 ID_JIOSAAVN -> {
                     val res = JioSaavnSop.buscarCoincidencia(titulo, artista, durSeg)
+                    anotar(res)
                     if (res.first != null) {
                         registrarResultado(ID_JIOSAAVN, true)
-                        return res.first to "JioSaavn · ${res.first!!.resumen}"
+                        return res.first to motivos.joinToString("\n")
                     }
-                    motivos += res.second
                 }
             }
         }
         val resumen = if (motivos.isEmpty()) {
             "Sin fuentes FLAC activas para este catálogo"
         } else {
-            "Sin FLAC legal coincidente (${motivos.joinToString(" · ")})"
+            motivos.joinToString("\n")
         }
         return null to resumen
     }

@@ -26,6 +26,16 @@ class CatalogoAudioTest {
         assertFalse(acepta("In the End", seg = 221))
     }
 
+    @Test fun creditosDeBandaSonora() {
+        val titulo = "Voyaging Star's Farewell"
+        val creditos = "Wuthering Waves, jixwang, Tarokiki, Emi Evans"
+        fun coincide(artista: String, version: String) = FuentesInternas.coincidePista(
+            titulo, "Wuthering Waves y Tarokiki", 225, version, artista, 225)
+        assertTrue(coincide(creditos, titulo))
+        assertFalse(coincide("Wuthering Waves, Otro", titulo))
+        assertFalse(coincide(creditos, "$titulo (karaoke)"))
+    }
+
     @Test fun ordenConservaBase() {
         val orden = FuentesInternas.ordenar(listOf("jamendo", "otro", "jamendo"))
         assertEquals("jamendo", orden.first())

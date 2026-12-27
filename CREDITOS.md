@@ -42,3 +42,5 @@ Integración activa bajo GPL-3.0 desde [UMtify](https://github.com/UjjalMallik/U
 - `app/src/main/assets/extensions/curated-catalog.json`, `Qobuz.zip` (1.0.7), `Lossless FLAC.zip` (1.1.1) y `prelude.js`
 - `JioSaavnSop.kt` adaptado de `JioSaavnService.kt` (UMtify, GPL-3.0)
 - `MotorExtensiones.kt` adaptado de `ExtensionRuntime.kt` (UMtify / Orpheon, GPL-3.0) sobre Mozilla Rhino 1.8.1 (MPL-2.0)
+
+La [extensión de guardado](guardaPrueba/README.md) toma como referencia los sondeos y la reanudación de UMtify (UjjalMallik y colaboradores, GPL-3.0). El tratamiento de cristal en Views es propio, con [Mystify](https://github.com/Angelydapeely56/Stopify) como referencia visual.

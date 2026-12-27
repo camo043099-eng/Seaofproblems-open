@@ -52,6 +52,8 @@ class DialogoCasa(private val ctx: Context) {
     private var cabeceraFija: View? = null
     fun accionesFijas(cabecera: View? = null) = apply { pieFijo = true; cabeceraFija = cabecera }
     fun create() = this
+    private var retroceder: (() -> Boolean)? = null
+    fun alVolver(f: () -> Boolean) = apply { retroceder = f }
     fun dismiss() { hoja?.dismiss() }
     fun isShowing() = hoja?.isShowing == true
     fun getButton(@Suppress("UNUSED_PARAMETER") cual: Int): TextView? = btnPositivo
@@ -62,12 +64,18 @@ class DialogoCasa(private val ctx: Context) {
     fun show(): DialogoCasa {
         val h = HojaTv(ctx)
         hoja = h
+        retroceder?.let { volver ->
+            h.onBackPressedDispatcher.addCallback(h, object : androidx.activity.OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() { if (!volver()) h.dismiss() }
+            })
+        }
         val col = LinearVidrio(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(Estilo.E5), dp(Estilo.E5), dp(Estilo.E5), dp(Estilo.E5))
         }
         val actividad = generateSequence(ctx) { (it as? android.content.ContextWrapper)?.baseContext }.filterIsInstance<android.app.Activity>().firstOrNull()
-        col.background = if (completa) Estilo.fondoAmanecer(ctx) else Estilo.fondoHoja(ctx)
+        col.background = if (actividad is MainActivity && !Tv.esTv(ctx)) actividad.vidrioSop(if (completa) 0 else 24, !completa)
+            else if (completa) Estilo.fondoAmanecer(ctx) else Estilo.fondoHoja(ctx)
         if (completa) col.minimumHeight = ctx.resources.displayMetrics.heightPixels
         @Suppress("UNUSED_VARIABLE") val sinUsar = actividad
         titulo?.let { col.addView(TextView(ctx).apply { text = it; textSize = 22f; setTypeface(null, Typeface.BOLD); setTextColor(c(R.color.mar_texto)); setPadding(0, 0, 0, dp(8)) }) }

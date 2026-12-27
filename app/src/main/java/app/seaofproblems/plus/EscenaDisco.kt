@@ -89,8 +89,7 @@ internal class EscenaDisco(
     init {
         addView(maquina)
         maquina.contentDescription = "Diseño del reproductor"
-        maquina.setOnClickListener { evento("diseno") }
-        titulo.setOnClickListener { evento("diseno") }
+        act.gestoPortada(maquina, listOf(anterior, play, siguiente, fav) + pie)
         artista.setOnClickListener { evento("artista") }
         verso.setOnClickListener { evento("letra") }
         formato.setOnClickListener { evento("ruta") }

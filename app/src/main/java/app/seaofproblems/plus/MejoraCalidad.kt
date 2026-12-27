@@ -168,7 +168,7 @@ object MejoraCalidad {
             ?: (motor.duration.takeIf { it > 0L }?.div(1000L) ?: 0L)
 
         io.execute {
-            val (flujo, _) = FuentesInternas.buscarMejorFlac(
+            val (flujo, diagnostico) = FuentesInternas.buscarMejorFlac(
                 appCtx,
                 item.titulo,
                 item.canal.orEmpty(),
@@ -180,7 +180,7 @@ object MejoraCalidad {
                     return@post
                 }
                 if (flujo == null) {
-                    val rep = ReporteMejora(id, FaseMejora.SIN_MEJORA, "Sin alternativa verificada para esta canción", originalMime = mimeActual.orEmpty())
+                    val rep = ReporteMejora(id, FaseMejora.SIN_MEJORA, diagnostico, originalMime = mimeActual.orEmpty())
                     reportes[id] = rep
 
                     alCambiarEstado?.invoke(rep)
@@ -188,7 +188,7 @@ object MejoraCalidad {
                 }
                 if (motor.currentMediaItem?.mediaId != id || id in vetadas) return@post
                 val rep = ReporteMejora(id, FaseMejora.PENDIENTE,
-                    "${flujo.fuenteNombre} · ${flujo.resumen} (al reiniciar desde cero)", flujo, mimeActual.orEmpty())
+                    "$diagnostico\nDisponible para la próxima reproducción. La pista actual sigue sin interrupción.", flujo, mimeActual.orEmpty())
                 reportes[id] = rep
                 alCambiarEstado?.invoke(rep)
             }
