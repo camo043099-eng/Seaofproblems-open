@@ -6116,7 +6116,8 @@ class MainActivity : AppCompatActivity() {
         val origenTxt = when {
             itemActual == null -> "Sin reproducción"
             player?.currentMediaItem?.mediaMetadata?.extras?.getBoolean(app.seaofproblems.plus.MejoraCalidad.EXTRA_MEJORADA, false) == true ->
-                "Fuente mejorada"
+                player?.currentMediaItem?.mediaMetadata?.extras?.getString(app.seaofproblems.plus.MejoraCalidad.EXTRA_FUENTE)
+                    ?.takeIf { it.isNotBlank() } ?: "Fuente mejorada"
             itemActual?.url?.startsWith("sop-audio:") == true -> "Extensión de audio"
             esAudioDelDispositivo(itemActual?.url.orEmpty()) -> "Biblioteca del dispositivo"
             else -> "Catálogo en línea"

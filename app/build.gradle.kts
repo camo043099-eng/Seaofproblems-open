@@ -94,6 +94,7 @@ dependencies {
     implementation("androidx.media3:media3-datasource-okhttp:$media3Version")
     implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("org.mozilla:rhino:1.8.1") // motor JS aislado para extensiones de audio (Qobuz, Lossless FLAC) según UMtify (GPL-3.0)
     implementation("com.atilika.kuromoji:kuromoji-ipadic:0.9.0") // diccionario japonés sin red: lectura (kana) del kanji para la pronunciación de las letras
     implementation("com.google.mlkit:translate:17.0.3")
     implementation("com.google.mlkit:language-id:17.0.6")

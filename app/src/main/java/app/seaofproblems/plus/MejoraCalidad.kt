@@ -188,7 +188,7 @@ object MejoraCalidad {
                 }
                 if (motor.currentMediaItem?.mediaId != id || id in vetadas) return@post
                 val rep = ReporteMejora(id, FaseMejora.PENDIENTE,
-                    "Alternativa disponible al volver a iniciar desde cero", flujo, mimeActual.orEmpty())
+                    "${flujo.fuenteNombre} · ${flujo.resumen} (al reiniciar desde cero)", flujo, mimeActual.orEmpty())
                 reportes[id] = rep
                 alCambiarEstado?.invoke(rep)
             }
@@ -218,13 +218,14 @@ object MejoraCalidad {
         }
         val extras = Bundle(original.mediaMetadata.extras ?: Bundle()).apply {
             putBoolean(EXTRA_MEJORADA, true)
+            putString(EXTRA_FUENTE, flujo.fuenteNombre)
             putString(EXTRA_RESUMEN, flujo.resumen)
         }
         originales.clear()
         momentoSwap.clear()
         originales[id] = original
         momentoSwap[id] = SystemClock.elapsedRealtime()
-        reportes[id] = rep.copy(fase = FaseMejora.MEJORADA, motivo = "Alternativa seleccionada al iniciar")
+        reportes[id] = rep.copy(fase = FaseMejora.MEJORADA, motivo = "${flujo.fuenteNombre} · ${flujo.resumen}")
         return original.buildUpon().setUri(flujo.url).setMimeType(flujo.mimeType)
             .setMediaMetadata(original.mediaMetadata.buildUpon().setExtras(extras).build()).build()
     }

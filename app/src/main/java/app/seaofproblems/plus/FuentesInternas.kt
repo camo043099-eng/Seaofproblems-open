@@ -162,12 +162,39 @@ object FuentesInternas {
                     },
                     s?.fallos ?: 0, s?.hastaMs ?: 0L
                 )
-                ID_QOBUZ -> EstadoFuenteInterna(id, "Qobuz", false, false,
-                    "Falta acceso autorizado al servicio del proveedor")
-                ID_LOSSLESS -> EstadoFuenteInterna(id, "Lossless FLAC", false, false,
-                    "Sin origen de audio autorizado para esta extensión")
-                ID_JIOSAAVN -> EstadoFuenteInterna(id, "JioSaavn", false, false,
-                    "Sin servicio autorizado de reproducción")
+                ID_QOBUZ -> {
+                    val est = MotorExtensiones.estado(ctx, ID_QOBUZ)
+                    EstadoFuenteInterna(
+                        ID_QOBUZ, "Qobuz", enExp && est.activa, enExp && est.activa && !cuar,
+                        when {
+                            !enExp -> "Desactivada en experimento"
+                            cuar -> "En cuarentena temporal por fallos"
+                            else -> est.motivo
+                        },
+                        s?.fallos ?: 0, s?.hastaMs ?: 0L
+                    )
+                }
+                ID_LOSSLESS -> {
+                    val est = MotorExtensiones.estado(ctx, ID_LOSSLESS)
+                    EstadoFuenteInterna(
+                        ID_LOSSLESS, "Lossless FLAC", enExp && est.activa, enExp && est.activa && !cuar,
+                        when {
+                            !enExp -> "Desactivada en experimento"
+                            cuar -> "En cuarentena temporal por fallos"
+                            else -> est.motivo
+                        },
+                        s?.fallos ?: 0, s?.hastaMs ?: 0L
+                    )
+                }
+                ID_JIOSAAVN -> EstadoFuenteInterna(
+                    ID_JIOSAAVN, "JioSaavn", enExp, enExp && !cuar,
+                    when {
+                        !enExp -> "Desactivada en experimento"
+                        cuar -> "En cuarentena temporal por fallos"
+                        else -> "Activa · AAC hasta 320 kbps sin cuenta"
+                    },
+                    s?.fallos ?: 0, s?.hastaMs ?: 0L
+                )
                 else -> EstadoFuenteInterna(
                     ID_YT_MUSIC, "Catálogo base", enExp, enExp,
                     "Siempre activo · Arranque rápido Opus/AAC"
@@ -250,8 +277,21 @@ object FuentesInternas {
                         motivos += "WebDAV sin coincidencia automática"
                     }
                 }
-                ID_QOBUZ, ID_LOSSLESS, ID_JIOSAAVN -> {
-                    motivos += "$id pendiente de adaptador propio verificado"
+                ID_QOBUZ, ID_LOSSLESS -> {
+                    val res = MotorExtensiones.consultar(ctx, id, titulo, artista, durSeg)
+                    if (res.first != null) {
+                        registrarResultado(id, true)
+                        return res.first to "${res.first!!.fuenteNombre} · ${res.first!!.resumen}"
+                    }
+                    motivos += res.second
+                }
+                ID_JIOSAAVN -> {
+                    val res = JioSaavnSop.buscarCoincidencia(titulo, artista, durSeg)
+                    if (res.first != null) {
+                        registrarResultado(ID_JIOSAAVN, true)
+                        return res.first to "JioSaavn · ${res.first!!.resumen}"
+                    }
+                    motivos += res.second
                 }
             }
         }

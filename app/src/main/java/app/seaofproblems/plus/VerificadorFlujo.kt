@@ -30,7 +30,8 @@ data class FlujoVerificado(
     val duracionMs: Long?,
     val esLossless: Boolean,
     val esFlacReal: Boolean,
-    val resumen: String
+    val resumen: String,
+    val bitrateKbps: Int? = null
 )
 
 object VerificadorFlujo {
@@ -137,11 +138,12 @@ object VerificadorFlujo {
             hz?.let { AnalizadorFlacLab.formatearFrecuencia(it) }
         ).joinToString(" · ")
         val mime = if (esFlac) "audio/flac" else "audio/wav"
+        val kbpsAprox = if (durMs != null && durMs > 0L && tamTotal > bytes.size && tamTotal < Long.MAX_VALUE / 8)
+            (tamTotal * 8 / durMs).toInt() else null
         val resumen = buildString {
             append(if (esFlac) "FLAC" else "WAV/PCM")
             if (spec.isNotBlank()) append(" · $spec")
-            if (durMs != null && durMs > 0L && tamTotal > bytes.size && tamTotal < Long.MAX_VALUE / 8)
-                append(" · ≈${tamTotal * 8 / durMs} kbps")
+            if (kbpsAprox != null) append(" · ≈$kbpsAprox kbps")
             append(" · $fuenteNombre (cabecera validada)")
         }
         return FlujoVerificado(
@@ -156,7 +158,8 @@ object VerificadorFlujo {
             duracionMs = durMs,
             esLossless = true,
             esFlacReal = esFlac,
-            resumen = resumen
+            resumen = resumen,
+            bitrateKbps = kbpsAprox
         )
     }
 

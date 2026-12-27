@@ -37,3 +37,8 @@ Se incluye un [aviso de Unicode v3](avisos/Unicode-3.0.txt). Las versiones exact
 ### Catálogos y extensiones de audio
 
 Referencia de diseño de [UMtify de UjjalMallik y colaboradores](https://github.com/UjjalMallik/UMtify/tree/38544936150c8c48ed904368084c6e57a8e3a3f6/app/src/main), GPL-3.0. Se estudiaron el catálogo, el registro y la separación entre búsqueda, resolución y comprobación de la pista. El lector de manifiestos y los controles de SOP son implementaciones propias. [Alcance y pruebas](avisos/CatalogosAudio.md).
+
+Integración activa bajo GPL-3.0 desde [UMtify](https://github.com/UjjalMallik/UMtify) (y base de extensiones [Orpheon](https://github.com/kota-zo/Orpheon)):
+- `app/src/main/assets/extensions/curated-catalog.json`, `Qobuz.zip` (1.0.7), `Lossless FLAC.zip` (1.1.1) y `prelude.js`
+- `JioSaavnSop.kt` adaptado de `JioSaavnService.kt` (UMtify, GPL-3.0)
+- `MotorExtensiones.kt` adaptado de `ExtensionRuntime.kt` (UMtify / Orpheon, GPL-3.0) sobre Mozilla Rhino 1.8.1 (MPL-2.0)
