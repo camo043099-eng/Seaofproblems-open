@@ -12175,6 +12175,80 @@ class MainActivity : AppCompatActivity() {
     private var arrastrandoMusica = false
     private val pilaAnterior = ArrayDeque<ItemLista>()
 
+    private var escenaDisco: app.seaofproblems.plus.EscenaDisco? = null
+    internal var estiloDisco = 0
+        private set
+    private var discoFavorito = false
+    private var colorDisco = 0
+
+    private fun instalarDisco(arte: PortadaInicio) {
+        val scroll = scrollMusica as android.widget.ScrollView
+        val marco = android.widget.FrameLayout(this)
+        val anterior = contenidoMusica.layoutParams
+        scroll.removeView(contenidoMusica)
+        scroll.addView(marco, anterior)
+        marco.addView(contenidoMusica, android.widget.FrameLayout.LayoutParams(-1,-2))
+        val disco = app.seaofproblems.plus.EscenaDisco(this, arte, { accion ->
+            when (accion) {
+                "bajar" -> minimizarMusica()
+                "menu" -> opcionesDeCancion()
+                "fav" -> { alternarFavorito(); refrescarDisco() }
+                "anterior" -> anteriorContenido()
+                "play" -> btnMusPlay.performClick()
+                "siguiente" -> siguienteContenido()
+                "letra" -> abrirLetraPlus()
+                "eq" -> mostrarMenuReproductor("ecualizador")
+                "ruta" -> mostrarInfoAudioDialog()
+                "cola" -> mostrarColaUnica()
+                "diseno" -> app.seaofproblems.plus.editarPanel(this,arte)
+                "artista" -> abrirCanalDeActual()
+            }
+        }, { f ->
+            player?.let { if (it.duration > 0) it.seekTo((f*it.duration).toLong()) }
+        })
+        escenaDisco = disco
+        marco.addView(disco, android.widget.FrameLayout.LayoutParams(-1,-1))
+        scroll.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+            val alto = (bottom - top - scroll.paddingTop - scroll.paddingBottom).coerceAtLeast(dp(416))
+            if (disco.layoutParams.height != alto) disco.layoutParams = disco.layoutParams.apply { height = alto }
+        }
+        val prefs = getSharedPreferences("panel",0)
+        val antiguo = when (prefs.getInt("estilo",0)) {
+            1, 6 -> 1; 2 -> 5; 3 -> 4; 4 -> 3; 8 -> 2; else -> 0
+        }
+        elegirDisco(prefs.getInt("escena_v2",antiguo),false)
+    }
+
+    internal fun elegirDisco(n: Int, guardar: Boolean = true) {
+        val disco = escenaDisco ?: return
+        estiloDisco = n.takeIf { it in 0..5 } ?: 0
+        if (guardar) getSharedPreferences("panel",0).edit().putInt("escena_v2",estiloDisco).apply()
+        contenidoMusica.visibility = if (estiloDisco == 0) View.VISIBLE else View.GONE
+        disco.visibility = if (estiloDisco == 0) View.GONE else View.VISIBLE
+        scrollMusica.scrollTo(0,0)
+        if (estiloDisco > 0) {
+            disco.cambiar(estiloDisco,colorDisco)
+            refrescarDisco()
+            if (guardar && !reducirMovimiento()) {
+                disco.alpha = .7f
+                disco.animate().alpha(1f).setDuration(190).start()
+            }
+        }
+    }
+
+    private fun refrescarDisco() {
+        val disco = escenaDisco ?: return
+        val item = itemActual ?: return
+        if (estiloDisco == 0 || !disco.isShown) return
+        val p = player
+        val coincide = p?.currentMediaItem?.mediaId == item.url
+        val dur = if (coincide) p?.duration?.coerceAtLeast(0) ?: 0L else 0L
+        val calidad = contenidoMusica.findViewWithTag<TextView>("pill_calidad_sop_plus")
+        disco.pintar(item.url, tvMusTitulo.text, tvMusCanal.text, versoPlus?.text ?: "Letra",
+            calidad?.takeIf { it.visibility == View.VISIBLE }?.text ?: "Ruta de audio",
+            tvMusPos.text, tvMusDur.text, dur, seekMusica.progress, coincide && p?.isPlaying == true, discoFavorito)
+    }
+
     private fun configurarVistaMusica() {
         scrollMusica = findViewById(R.id.scrollMusica)
         crearIndicadoresCarga()
@@ -12233,7 +12307,7 @@ class MainActivity : AppCompatActivity() {
         }
         ivCaratula.clipToOutline = esTv
         if (!esTv) (ivCaratula as? PortadaInicio)?.let { arte ->
-            arte.panelDeMuestra(getSharedPreferences("panel", 0).getInt("estilo", 0))
+            instalarDisco(arte)
             arte.contentDescription = "Diseñar portada"
             arte.setOnClickListener { app.seaofproblems.plus.editarPanel(this, arte) }
         }
@@ -12448,7 +12522,7 @@ class MainActivity : AppCompatActivity() {
     // Corre solo si el ajuste esta activo, el reproductor de Musica se ve (caratula en pantalla), la app esta al frente y no hay "reducir movimiento"
     private fun actualizarMovimientoCaratula() {
         val m = marcoCaratula
-        val debe = m != null && caratulaMovimientoActiva() && !reducirMovimiento() && scrollMusica.visibility == View.VISIBLE &&
+        val debe = estiloDisco == 0 && m != null && caratulaMovimientoActiva() && !reducirMovimiento() && scrollMusica.visibility == View.VISIBLE &&
             scrollMusica.scrollY < dp(120) && scrollMusica.translationY == 0f && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
         if (!debe) {
             if (animCaratula != null) {
@@ -13200,6 +13274,8 @@ class MainActivity : AppCompatActivity() {
 
     private var acentoArte = 0
     private fun pintarAmbienteMusica(muestra: Int) {
+        colorDisco = muestra
+        if (estiloDisco > 0) escenaDisco?.cambiar(estiloDisco,muestra)
         if (isFinishing || isDestroyed) return
         val base = colorDe(R.color.mar_fondo)
         val fondo = PaletaArte.mezclar(base, muestra, 7)
@@ -13378,7 +13454,6 @@ class MainActivity : AppCompatActivity() {
                 } else if (!arrastrandoMusica && !ondaMusica.enArrastre && !ondaMusica.recienSoltado) {
                     val prog = if (dur > 0) (p.currentPosition * 1000 / dur).toInt().coerceIn(0, 1000) else 0
                     if (seekMusica.progress != prog) seekMusica.progress = prog
-                    (ivCaratula as? PortadaInicio)?.avanzarPanel(prog)
                     val posTxt = formatoMs(p.currentPosition)
                     if (tvMusPos.text != posTxt) tvMusPos.text = posTxt
                     ondaMusica.progreso = if (dur > 0) (p.currentPosition.toFloat() / dur) else 0f
@@ -13395,6 +13470,7 @@ class MainActivity : AppCompatActivity() {
                 // la onda se guarda con la cancion cuando termina de guardarse: si aun no la tiene, se vuelve a mirar (solo leer el archivo, sin decodificar)
                 if (!ondaMusica.tieneOnda && ++reintentosOnda % 3 == 0) itemActual?.let { cargarOndaMusica(it, false) }
             }
+            refrescarDisco()
             actualizarMovimientoCaratula()
             handler.postDelayed(this, 500)
         }
@@ -17128,6 +17204,7 @@ class MainActivity : AppCompatActivity() {
         val lleno = item != null && esFavorito(item)
         val ic = if (lleno) R.drawable.ic_fav_lleno else R.drawable.ic_fav_contorno
         btnFavorito.setImageResource(ic)
+        discoFavorito = lleno
         btnMusFav.setImageResource(ic)
         ivShortFav?.let { it.setImageResource(if (lleno) R.drawable.ic_fav_lleno else R.drawable.ic_nav_favoritos); Vidrio.iconoSobreVideo(it) }   // el corazón del visor de Shorts también se rellena
     }

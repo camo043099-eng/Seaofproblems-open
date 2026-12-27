@@ -10,10 +10,10 @@ Código propio del proyecto SOP, distribuido bajo [GNU GPL versión 3](LICENSE).
 | --- | --- | --- | --- |
 | [BitChord](https://github.com/kushagrasinghx/BitChord) | kushagrasinghx y colaboradores | GPL-3.0 | Fuentes, selección de grabación, ruta de señal y letras |
 | [UMtify](https://github.com/UjjalMallik/UMtify) | UjjalMallik y colaboradores | GPL-3.0 | Gestión de extensiones, portada, navegación, transiciones, fuentes integradas (`InternetArchiveProvider`, `JamendoProvider`, salud/cuarentena) y mejora de calidad en segundo plano (`QualityUpgrade`) |
-| [ReChord](https://github.com/dabestakoh/ReChord) | dabestakoh y colaboradores | GPL-3.0 | Módulos, sincronización y presentación del reproductor |
+| [ReChord](https://github.com/dabestakoh/ReChord) | dabestakoh y colaboradores | GPL-3.0 | Módulos y sincronización. [Adaptación del código de geometría del reproductor](avisos/ReChord.md) |
 | [Morphe](https://github.com/MorpheApp/morphe-patches) (fork de [ReVanced](https://github.com/ReVanced/revanced-patches)) | Proyecto Morphe y ReVanced | GPL-3.0 ([NOTICE §7](avisos/Morphe-NOTICE.txt)) | Tabla experimental de clientes InnerTube, construcción de peticiones y `visitorData` por cliente (`LabRutasClientes.kt`). No se usa la marca Morphe como nombre del proyecto ni se incluye MicroG ni APKs parcheados |
 
-Las implementaciones de estas interacciones en SOP son propias. Los proyectos anteriores se estudiaron sin incorporar su código, iconos, shaders, pruebas ni paquetes de extensiones. También se estudió el [complemento de audio para BitChord](https://github.com/RaulKong878/bitchord-lossless-extension) de RaulKong878. La referencia a un proyecto no implica afiliación ni respaldo.
+SOP adapta código de geometría de ReChord bajo GPL-3.0. La interfaz Android en Views, el dibujo en Canvas y el enlace al motor de SOP se implementaron en este proyecto. No se incorporan recursos gráficos, marcas ni paquetes de extensiones de estas aplicaciones. También se estudió el [complemento de audio para BitChord](https://github.com/RaulKong878/bitchord-lossless-extension) de RaulKong878. La referencia a un proyecto no implica afiliación ni respaldo.
 
 ## Dependencias
 
