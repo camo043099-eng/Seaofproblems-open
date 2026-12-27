@@ -62,15 +62,8 @@ object Estilo {
     }
 
     /** Degradado continuo del fondo principal: cielo -> lila -> rosa -> durazno. */
-    fun fondoAmanecer(ctx: Context): Drawable = GradientDrawable(
-        GradientDrawable.Orientation.TOP_BOTTOM,
-        intArrayOf(
-            ContextCompat.getColor(ctx, R.color.amanecer_cielo),
-            ContextCompat.getColor(ctx, R.color.amanecer_lila),
-            ContextCompat.getColor(ctx, R.color.amanecer_rosa),
-            ContextCompat.getColor(ctx, R.color.amanecer_durazno)
-        )
-    )
+    fun fondoAmanecer(ctx: Context): Drawable =
+        android.graphics.drawable.ColorDrawable(ContextCompat.getColor(ctx, R.color.mar_fondo))
 
     /** Superficie azul clara con tinta marina de alto contraste. */
     const val TINTA_PLATA = 0xFF112645.toInt()
@@ -84,48 +77,21 @@ object Estilo {
         bordeAbajo: Boolean = false
     ): Drawable {
         val d = ctx.resources.displayMetrics.density
-        val colores = if (activo) {
-            intArrayOf(0xFFDAF3FF.toInt(), 0xFFBDDBFF.toInt())
-        } else {
-            intArrayOf(0xFFFFFFFF.toInt(), 0xFFF2F7FF.toInt())
-        }
-        val grad = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, colores).apply {
-            if (radioDp > 0f) cornerRadius = radioDp * d
-            if (radioDp > 0f) setStroke(maxOf(1, (1f * d).toInt()), if (activo) 0xFF70A6DB.toInt() else 0xFFCFDEEF.toInt())
-        }
-        if (!bordeArriba && !bordeAbajo) return grad
-        val layers = ArrayList<Drawable>()
-        layers.add(grad)
-        val linea = GradientDrawable().apply { setColor(0xFFD3E1F3.toInt()) }
-        val brillo = GradientDrawable().apply { setColor(0xFFEFF3F6.toInt()) }
-        val px = maxOf(1, (1f * d).toInt())
-        if (bordeArriba) {
-            layers.add(brillo)
-            layers.add(linea)
-            return android.graphics.drawable.LayerDrawable(layers.toTypedArray()).apply {
-                setLayerGravity(1, android.view.Gravity.TOP)
-                setLayerHeight(1, px)
-                setLayerGravity(2, android.view.Gravity.TOP)
-                setLayerHeight(2, px)
-                setLayerInsetTop(1, px)
-            }
-        }
-        layers.add(linea)
-        return android.graphics.drawable.LayerDrawable(layers.toTypedArray()).apply {
-            setLayerGravity(1, android.view.Gravity.BOTTOM)
-            setLayerHeight(1, px)
+        return GradientDrawable().apply {
+            setColor(ContextCompat.getColor(ctx, if (activo) R.color.pastel_menta else R.color.mar_superficie))
+            cornerRadius = radioDp * d
         }
     }
 
     /** Fondos base que usa toda la app: con cristal empañado en Premium, sólidos lechosos en Básico. */
-    fun degradado(): Int = if (premiumActivo) R.drawable.fondo_degradado_cristal else R.drawable.fondo_degradado
+    fun degradado(): Int = R.color.pastel_menta
     /** Tema Gris oscuro activo (lo fija [Tema.aplicar]). */
     @JvmField var oscuro = false
 
     /** Superficie lechosa de las placas: blanco translúcido en el tema claro, gris elevado en el oscuro. */
     fun lechoso(alfa: Int = 0xFF): Int = (alfa shl 24) or (if (oscuro) Edicion.LECHOSO_OSCURO_RGB else 0xFFFFFF)
 
-    fun buscador(): Int = if (premiumActivo) R.drawable.fondo_buscador_cristal else R.drawable.fondo_buscador
+    fun buscador(): Int = R.drawable.fondo_buscador
 
     /** Sombra en capas característica de SOP: varias capas suaves recogidas hacia las puntas (esquinas). */
     fun dibujarSombraEnCapas(canvas: Canvas, rect: RectF, radiosPx: FloatArray, density: Float, intensidad: Float = 1f, bajoEsquinas: Boolean = false) {
@@ -240,7 +206,7 @@ class PlacaSombraDrawable(
 ) : Drawable() {
     private val d = ctx.resources.displayMetrics.density
     private val colorBorde = ContextCompat.getColor(ctx, R.color.mar_borde)
-    private val pFondo = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = colorFondo }
+    private val pFondo = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = colorFondo or android.graphics.Color.BLACK }
     private val pBorde = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = maxOf(1f, 0.85f * d); color = colorBorde }
     private val camino = Path()
 
@@ -255,7 +221,6 @@ class PlacaSombraDrawable(
         if (b.isEmpty) return
         val rect = RectF(b)
         val r8 = radiosPx(b.width(), b.height())
-        if (intensidadSombra > 0f) Estilo.dibujarSombraEnCapas(canvas, rect, r8, d, intensidadSombra, sombraBajoEsquinas)
         camino.reset()
         camino.addRoundRect(rect, r8, Path.Direction.CW)
         canvas.drawPath(camino, pFondo)

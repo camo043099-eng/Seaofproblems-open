@@ -233,13 +233,13 @@ private fun cargarImagenUrl(context: Context, okHttpClient: OkHttpClient, iv: Im
     iv.tag = url
     val cached = imagenEnMemoria(url, reducidaOk)
     if (cached != null) {
-        iv.setImageBitmap(cached)
+        if ((iv.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap !== cached) iv.setImageBitmap(cached)
         return
     }
     if (!yaPuesta) iv.setImageBitmap(null)   // si ya mostraba esta misma imagen no se vacía: sin destello mientras vuelve
     val esperando = imagenesEnVuelo[url]
     if (esperando != null) {
-        esperando.add(iv)
+        if (iv !in esperando) esperando.add(iv)
         return
     }
     imagenesEnVuelo[url] = mutableListOf(iv)
@@ -1577,6 +1577,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         PuenteTarjetas.alAvatar = { it ->  it.canalUrl?.takeIf { u -> u.isNotBlank() }?.let { u -> detenerPrevia(); abrirCanal(u) } }
         Tema.aplicarDelPerfilActivo(this)   // Automático / Por hora: se decide antes de crear la pantalla
+        if (!Tv.esTv(this)) com.google.android.material.color.DynamicColors.applyToActivityIfAvailable(this)
         super.onCreate(savedInstanceState)
         // notificaciones y los enlaces) la abre y se cierra; si ya estaba abierta, vuelve la misma. El teléfono no pasa por aquí.
         if (Tv.esTv(this)) {
@@ -4230,10 +4231,13 @@ class MainActivity : AppCompatActivity() {
         val ajustes = prefsDe("ajustes")
         var dialogo: DialogoCasa? = null
 
+        val niveles = java.util.ArrayDeque<SeccionAjustes>()
+        lateinit var refrescarNivel: () -> Unit
+
         /** Fila de opciones: título, valor actual a la derecha y, al tocar, la lista de la casa. Reemplaza a los chips. */
         fun opciones(titulo: String, descripcion: String?, lista: List<String>, elegida: Int, alElegir: (Int) -> Unit): View =
             UiCasa.accion(this, titulo, lista.getOrElse(elegida) { "" }, false, descripcion) {
-                DialogoCasa(this).setTitle(titulo).setItems(lista.toTypedArray()) { _, i -> alElegir(i); dialogo?.dismiss(); mostrarAjustes(titulo) }.show()
+                DialogoCasa(this).setTitle(titulo).setItems(lista.toTypedArray()) { _, i -> alElegir(i); refrescarNivel() }.show()
             }
 
         val secciones = listOf(
@@ -4263,7 +4267,7 @@ class MainActivity : AppCompatActivity() {
                         ajustes.edit().putBoolean("gapless", v).apply(); if (!v) invalidarGapless()
                     },
                     UiCasa.interruptor(this, "Fundido entre canciones", "La siguiente entra con un fundido suave justo donde la música termina de verdad; sin cortar el final ni mezclar sobre música viva", fundidoActivo()) { v ->
-                        ajustes.edit().putBoolean("fundido_entre", v).apply(); if (v) prepararGapless() else invalidarGapless(); mostrarAjustes("Reproducción")
+                        ajustes.edit().putBoolean("fundido_entre", v).apply(); if (v) prepararGapless() else invalidarGapless(); refrescarNivel()
                     },
                     if (fundidoActivo()) opciones("Duración del fundido", "De 3 a 12 segundos", listOf("3 s", "6 s", "9 s", "12 s"), ((fundidoSeg() / 3) - 1).coerceIn(0, 3)) { i -> ajustes.edit().putInt("fundido_seg", (i + 1) * 3).apply() } else null,
                     UiCasa.interruptor(this, "Saltar el silencio final", "Si la canción termina en silencio, pasa a la siguiente sin esperarlo. Nunca corta audio audible", saltarSilencioFinal()) { v ->
@@ -4476,9 +4480,35 @@ class MainActivity : AppCompatActivity() {
         fun textoDe(v: View): String = if (v is TextView) v.text.toString() else if (v is ViewGroup) (0 until v.childCount).joinToString(" ") { textoDe(v.getChildAt(it)) } else ""
 
         fun separado(v: View): View = v
+        fun volverNivel(): Boolean {
+            if (niveles.isEmpty()) {
+                if (caja.text.isEmpty()) return false
+                caja.setText("")
+            } else {
+                niveles.removeLast()
+                refrescarNivel()
+            }
+            return true
+        }
+        fun abrirNivel(sec: SeccionAjustes) {
+            niveles.addLast(sec)
+            refrescarNivel()
+        }
         fun mostrarIndice() {
-            titulo.text = "Ajustes"; flecha.visibility = View.VISIBLE; flecha.setOnClickListener { dialogo?.dismiss() }; caja.visibility = View.VISIBLE; cuerpo.removeAllViews()
-            secciones.forEach { sec -> cuerpo.addView(UiCasa.seccion(this, sec.icono, sec.nombre, sec.resumen) { mostrarSeccion(sec, ::mostrarIndice, cuerpo, titulo, flecha, caja) }) }
+            titulo.text = "Ajustes"
+            flecha.visibility = View.VISIBLE
+            flecha.setOnClickListener { if (!volverNivel()) dialogo?.dismiss() }
+            caja.visibility = View.VISIBLE
+            cuerpo.removeAllViews()
+            secciones.forEach { sec ->
+                cuerpo.addView(UiCasa.seccion(this, sec.icono, sec.nombre, sec.resumen) { abrirNivel(sec) })
+            }
+        }
+        refrescarNivel = {
+            val sec = niveles.peekLast()
+            if (sec != null) mostrarSeccion(sec, { volverNivel() }, cuerpo, titulo, flecha, caja)
+            else if (caja.text.isEmpty()) mostrarIndice()
+            else caja.setText(caja.text.toString())
         }
         mostrarIndice()
 
@@ -4502,18 +4532,11 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        if (esTv) raiz.setBackgroundColor(colorDe(R.color.mar_fondo))   // TV: Ajustes con fondo sólido, sin ver el Perfil detrás
-        dialogo = DialogoCasa(this).setPantallaCompleta().setView(raiz).alVolver {
-            when {
-                caja.visibility == View.GONE -> { mostrarIndice(); true }
-                caja.text.isNotEmpty() -> { caja.setText(""); true }
-                else -> false
-            }
-        }.show()
-        seccionInicial?.let { n -> secciones.firstOrNull { it.nombre == n }?.let { sec -> mostrarSeccion(sec, ::mostrarIndice, cuerpo, titulo, flecha, caja) } }
+        raiz.setBackgroundColor(colorDe(R.color.mar_fondo))
+        dialogo = DialogoCasa(this).setPantallaCompleta().setView(raiz).alVolver { volverNivel() }.show()
+        seccionInicial?.let { n -> secciones.firstOrNull { it.nombre == n }?.let { abrirNivel(it) } }
     }
 
-    /** Abre una sección: título con flecha de regreso y sus filas planas. */
     private fun mostrarSeccion(sec: SeccionAjustes, alVolver: () -> Unit, cuerpo: LinearLayout, titulo: TextView, flecha: View, caja: View) {
         titulo.text = sec.nombre; flecha.visibility = View.VISIBLE; flecha.setOnClickListener { alVolver() }; caja.visibility = View.GONE
         cuerpo.removeAllViews()
@@ -12259,7 +12282,7 @@ class MainActivity : AppCompatActivity() {
                     val dx = ev.rawX - inicioX
                     when {
                         dy > dp(52) && dy > kotlin.math.abs(dx) -> minimizarMusica()
-                        kotlin.math.abs(dx) > dp(68) && kotlin.math.abs(dx) > kotlin.math.abs(dy) -> soltarCaratula(dx, 0f, true)
+                        kotlin.math.abs(dx) > dp(68) && kotlin.math.abs(dx) > kotlin.math.abs(dy) -> minimizarMusica()
                         !movido && kotlin.math.abs(dx) <= umbral && kotlin.math.abs(dy) <= umbral -> v.performClick()
                     }
                 }
@@ -12396,8 +12419,10 @@ class MainActivity : AppCompatActivity() {
         if (!esTv) (ivCaratula as? PortadaInicio)?.let { arte ->
             instalarDisco(arte)
             arte.contentDescription = "Mostrar u ocultar controles"
-            gestoPortada(arte, listOf(R.id.btnMusPrev, R.id.btnMusRew, R.id.btnMusPlay, R.id.btnMusFwd, R.id.btnMusNext)
-                .map { findViewById<View>(it) })
+            val extras = listOf(R.id.btnMusPrev, R.id.btnMusNext, R.id.btnMusFav)
+                .map { findViewById<View>(it) } + (findViewById<View>(R.id.btnMusDormir).parent as View)
+            extras.forEach { it.visibility = View.INVISIBLE }
+            gestoPortada(arte, extras)
         }
         if (!esTv) {
             (contenidoMusica as? ViewGroup)?.clipToPadding = false
@@ -12933,8 +12958,8 @@ class MainActivity : AppCompatActivity() {
             vistaActual == "biblioteca" || vistaActual == "local" -> 1
             else -> 0
         }
-        val unir = activo >= 0 && dockEscondido && ::layoutMini.isInitialized && layoutMini.visibility == View.VISIBLE &&
-            resources.configuration.screenWidthDp >= 320
+        // El mini siempre ocupa su propia fila sobre la navegación.
+        val unir = false
         if (ultimaVistaDockPlus == activo && ultimoPlieguePlus == dockEscondido && ultimoPerfilDock == perfilActivo.id && miniEnDock == unir) return
         val cambioMini = unir != miniEnDock
         miniEnDock = unir
@@ -13350,13 +13375,8 @@ class MainActivity : AppCompatActivity() {
             val p = player
             if (abA >= 0L && abUrl != null && itemActual?.url != abUrl) quitarTramoAB()   // otra pista: el tramo no vale
             if (p != null && abA >= 0L && abB > abA && p.playWhenReady && p.currentMediaItem?.mediaId == abUrl && p.currentPosition >= abB) p.seekTo(abA)   // el bucle
-            ondaMusica.sonando = p != null && p.playWhenReady && p.playbackState == Player.STATE_READY
-            ondaMusica.terminada = p != null && p.playbackState == Player.STATE_ENDED
-            if (p != null && !ondaMusica.enArrastre && !ondaMusica.recienSoltado && p.currentMediaItem?.mediaId == itemActual?.url) {
-                val d = p.duration
-                if (d > 0 && d != androidx.media3.common.C.TIME_UNSET) ondaMusica.progreso = p.currentPosition.toFloat() / d
-            }
-            handler.postDelayed(this, 100)
+            // tickMusica ya actualiza el progreso visible. Solo A–B precisa resolución fina.
+            handler.postDelayed(this, if (abB > abA && abA >= 0L) 100L else 1000L)
         }
     }
 
@@ -13371,16 +13391,9 @@ class MainActivity : AppCompatActivity() {
         acentoArte = PaletaArte.acento(muestra, luz)
         val marco = marcoCaratula as? android.widget.FrameLayout
         if (!esTv && marco != null) {
-            marco.clipToOutline = false
-            marco.foreground = AmbienteSonoro.vertical(0, 0, 0, fondo and 0x00ffffff, fondo)
+            marco.foreground = null
         }
-        // Esta capa se dibuja una sola vez por cambio de arte. Sin capturas de pantalla.
-        scrollMusica.background = android.graphics.drawable.GradientDrawable().apply {
-            gradientType = android.graphics.drawable.GradientDrawable.RADIAL_GRADIENT
-            setGradientCenter(.5f, .79f)
-            gradientRadius = resources.displayMetrics.widthPixels * .56f
-            colors = intArrayOf(luz, fondo)
-        }
+        scrollMusica.setBackgroundColor(fondo)
         ondaMusica.acentoPortada = acentoArte
         tvMusPos.setTextColor(acentoArte)
         tvMusCanal.setTextColor(acentoArte)
@@ -13388,16 +13401,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     internal fun vidrioSop(radio: Int, hoja: Boolean = false): android.graphics.drawable.GradientDrawable {
-        val superficie = colorDe(R.color.mar_superficie)
-        val tono = colorDisco.takeUnless { it == 0 } ?: colorDe(R.color.pastel_menta)
-        val opaco = rendimientoActivo()
-        fun capa(porcentaje: Int, alpha: Int) = androidx.core.graphics.ColorUtils.setAlphaComponent(
-            PaletaArte.mezclar(superficie, tono, porcentaje), if (opaco) 255 else alpha)
         val r = dp(radio).toFloat()
-        return android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-            intArrayOf(capa(4, 249), capa(14, if (radio == 0) 246 else 221), capa(7, 242))).apply {
+        return android.graphics.drawable.GradientDrawable().apply {
+            setColor(colorDe(R.color.mar_superficie))
             if (hoja) cornerRadii = floatArrayOf(r,r,r,r,0f,0f,0f,0f) else cornerRadius = r
-            if (radio > 0) setStroke(dp(1), capa(24, 180))
         }
     }
 
@@ -13407,7 +13414,6 @@ class MainActivity : AppCompatActivity() {
         val tenue = PaletaArte.mezclar(claro, muestra, 10)
         val acento = PaletaArte.acento(muestra, tenue)
         layoutMini.background = vidrioSop(22)
-        if (::layoutBarra.isInitialized) app.seaofproblems.plus.InicioPlus.actualizarCristal(layoutBarra, this)
         btnMiniPlay.background = botonArte(acento)
         btnMiniPlay.setColorFilter(PaletaArte.tinta(acento))
         franjaMini?.colorAvance = acento
@@ -13525,7 +13531,7 @@ class MainActivity : AppCompatActivity() {
             } else reglaEscucha.pulso(null, false, 0L, 0L)
             EstadoSonando.url = actual?.url
             EstadoSonando.sonando = actual != null && p != null && p.playWhenReady && p.playbackState != Player.STATE_ENDED
-            if (::listView.isInitialized) {
+            if (::listView.isInitialized && listView.isShown && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
                 for (i in 0 until listView.childCount) {
                     val ind = listView.getChildAt(i).findViewById<IndicadorSonandoVista?>(R.id.indicadorSonando) ?: continue
                     val es = EstadoSonando.url != null && ind.tag == EstadoSonando.url
@@ -13542,6 +13548,10 @@ class MainActivity : AppCompatActivity() {
     private val tickMusica = object : Runnable {
         override fun run() {
             if (scrollMusica.visibility != View.VISIBLE) return
+            if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+                handler.postDelayed(this, 1000L)
+                return
+            }
             val p = player
             if (p != null) {
                 // Mientras el reproductor aún tiene el contenido anterior (carga del nuevo), no se muestran sus posición/duración
@@ -13558,6 +13568,8 @@ class MainActivity : AppCompatActivity() {
                 }
                 val durTxt = if (dur > 0) formatoMs(dur) else "--:--"
                 if (tvMusDur.text != durTxt) tvMusDur.text = durTxt
+                ondaMusica.sonando = p.isPlaying
+                ondaMusica.terminada = p.playbackState == Player.STATE_ENDED
                 val sonando = p.playWhenReady
                 if (ultimoPlayIconoMusica != sonando) {
                     ultimoPlayIconoMusica = sonando
@@ -16678,7 +16690,7 @@ class MainActivity : AppCompatActivity() {
         if (esTv) agregarCapsulasMusica(socialMusica.raiz)
         else {
             deslizable.visibility = View.GONE
-            btnMusFav.visibility = View.VISIBLE
+            btnMusFav.visibility = View.INVISIBLE
             btnMusFav.layoutParams = btnMusFav.layoutParams.apply { width = dp(48); height = dp(48) }
         }
         crearTarjetaLetra(cont)
@@ -16971,15 +16983,9 @@ class MainActivity : AppCompatActivity() {
                 fondoCristalSup.tag = "avanzado_plata_sup"
             }
             aplicarTintaCabeceraAvanzado()
-        } else if (Estilo.premiumActivo && !esTv) {
-            // Premium: la franja es cristal empañado como el dock (desenfoque del contenido que pasa por debajo + velo lechoso)
-            if (fondoCristalSup.background !is FondoVidrio) {
-                Vidrio.instalar(fondoCristalSup, { window.decorView }, floatArrayOf(0f, 0f, 0f, 0f), 12f, 0f, 0f, 0.80f, color = colorDe(R.color.amanecer_cielo)).intensidadSombra = 0.6f
-                fondoCristalSup.tag = null
-            }
         } else {
             if (fondoCristalSup.background is FondoVidrio) { Vidrio.quitar(fondoCristalSup); fondoCristalSup.tag = null }
-            if (fondoCristalSup.tag != colorBarra) { fondoCristalSup.setBackgroundColor(colorBarra); fondoCristalSup.tag = colorBarra }
+            if (fondoCristalSup.tag != colorBarra) { fondoCristalSup.setBackgroundColor(colorDe(R.color.mar_superficie)); fondoCristalSup.tag = colorBarra }
         }
         if (System.currentTimeMillis() > cabeceraAnimHasta && plegado == 0f) fondoCristalSup.alpha = 1f
         // Banda superior suave solo si hace falta (en Premium es transparente sobre el amanecer)
@@ -22255,8 +22261,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun mostrarBusqueda(mostrar: Boolean) {
-        if (!mostrar && !esTv) {
-            etBuscar.setText("")
+        if (!esTv && (!mostrar || layoutBusqueda.visibility != View.VISIBLE)) {
+            if (etBuscar.text.isNotEmpty()) etBuscar.setText("")
             ultimaBusquedaTexto = ""
         }
         ocultarSugerencias()
@@ -22682,7 +22688,7 @@ class MainActivity : AppCompatActivity() {
                 // SoundCloud: "tracks" (SoundcloudSearchQueryHandlerFactory.TRACKS)
                 val filtro = if (enSoundCloud) Sitios.FILTRO_PISTAS else if (isMusic) when (tipoBusquedaMusica) {
                     "artistas" -> "music_artists"; "albumes" -> "music_albums"; "listas" -> "music_playlists"; else -> "music_songs"
-                } else if (hayFiltrosExtra()) "videos" else when (tipoBusquedaVideos) { "canales" -> "channels"; "listas" -> "playlists"; "todo" -> "all"; else -> "videos" }
+                } else if (hayFiltrosExtra()) "videos" else when (tipoBusquedaVideos) { "canales" -> "channels"; "listas" -> "playlists"; "todo" -> if (paraInicio || esTv) "all" else "videos"; else -> "videos" }
 
                 val claveCache = if (isMusic && !enSoundCloud && !paraInicio) "$filtro|${texto.trim().lowercase()}" else null
                 val enCache = claveCache?.let { cacheBusquedaMusica(it) }

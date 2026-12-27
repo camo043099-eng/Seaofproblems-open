@@ -78,7 +78,6 @@ object Apertura {
         else ImageView(act).apply {
             setImageResource(R.drawable.logo_ola)
             scaleX = 0.15f; scaleY = 0.15f; alpha = 0f
-            if (Build.VERSION.SDK_INT >= 31) setRenderEffect(RenderEffect.createBlurEffect(30f, 30f, Shader.TileMode.CLAMP))
         }
         capa.addView(logo, lp(lado, lado, dy))
 
@@ -145,16 +144,6 @@ object Apertura {
             a(logo, "scaleX", 0.15f, 1f, dur = 900, ini = 0, interp = OvershootInterpolator(1.1f))
             a(logo, "scaleY", 0.15f, 1f, dur = 900, ini = 0, interp = OvershootInterpolator(1.1f))
             a(logo, "alpha", 0f, 1f, dur = 250, ini = 0)
-            if (Build.VERSION.SDK_INT >= 31) {
-                anims += ValueAnimator.ofFloat(30f, 0f).apply {
-                    duration = 750
-                    interpolator = dec
-                    addUpdateListener {
-                        val r = it.animatedValue as Float
-                        logo.setRenderEffect(if (r > 0.5f) RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP) else null)
-                    }
-                }
-            }
             // Halo: pulsa tras el logo, se expande y se apaga
             a(halo, "scaleX", 0.7f, 2.2f, dur = 800, ini = 350)
             a(halo, "scaleY", 0.7f, 2.2f, dur = 800, ini = 350)

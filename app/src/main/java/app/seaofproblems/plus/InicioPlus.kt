@@ -33,94 +33,43 @@ internal object InicioPlus {
 
     private class Navegacion(ctx: Context, val original: Drawable?, val anteriores: Map<View, Int>,
                               val ir: (Int) -> Unit) : FrameLayout(ctx) {
-        val base = View(ctx)
-        val seleccion = View(ctx)
-        val opciones = ArrayList<LinearLayout>()
         val perfil = ImageView(ctx)
-        var compacto = false
-        var actual = 0
-        var breve = false
+        private val destinos = com.google.android.material.bottomnavigation.BottomNavigationView(ctx)
+        private var sincronizando = false
 
         init {
             tag = "navegacion_musical"
+            setBackgroundColor(ctx.getColor(R.color.mar_superficie))
             with(ctx) {
-                val diametro = dp(52)
-                base.background = (ctx as? MainActivity)?.vidrioSop(30) ?: fondo(R.color.mar_superficie, 30)
-                base.alpha = .94f
-                addView(base, LayoutParams(-1, diametro, Gravity.CENTER_VERTICAL).apply { marginEnd = dp(60) })
-                seleccion.background = fondo(R.color.pastel_menta, 26)
-                addView(seleccion, LayoutParams(dp(52), dp(48), Gravity.CENTER_VERTICAL))
-                val iconos = listOf(R.drawable.ic_nav_inicio, R.drawable.ic_nav_biblioteca, R.drawable.ic_sug_lupa)
-                listOf("Inicio", "Biblioteca", "Buscar").forEachIndexed { i, rotulo ->
-                    val opcion = LinearLayout(ctx).apply {
-                        orientation = LinearLayout.VERTICAL
-                        gravity = Gravity.CENTER
-                        contentDescription = rotulo
-                        addView(ImageView(ctx).apply {
-                            setImageResource(iconos[i])
-                            setColorFilter(getColor(R.color.mar_texto))
-                        }, dp(22), dp(22))
-                        addView(texto(rotulo, 11f).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-2, -2))
-                        setOnClickListener { if (compacto) ir(-1) else ir(i) }
+                destinos.apply {
+                    elevation = 0f
+                    minimumHeight = 0
+                    setPadding(0,0,0,0)
+                    setBackgroundColor(ctx.getColor(R.color.mar_superficie))
+                    // La actividad ya reserva los insets del sistema.
+                    androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets -> insets }
+                    labelVisibilityMode = com.google.android.material.navigation.NavigationBarView.LABEL_VISIBILITY_LABELED
+                    val iconos = listOf(R.drawable.ic_nav_inicio, R.drawable.ic_nav_biblioteca, R.drawable.ic_sug_lupa)
+                    listOf("Inicio", "Biblioteca", "Buscar").forEachIndexed { i, texto ->
+                        menu.add(0, i + 1, i, texto).setIcon(iconos[i])
                     }
-                    opciones.add(opcion)
-                    addView(opcion, LayoutParams(dp(80), diametro, Gravity.CENTER_VERTICAL))
+                    setOnItemSelectedListener {
+                        if (!sincronizando) ir(it.itemId - 1)
+                        true
+                    }
+                    setOnItemReselectedListener { if (!sincronizando) ir(it.itemId - 1) }
                 }
-                perfil.apply {
-                    background = fondo(R.color.pastel_lila, 28)
-                    setImageResource(R.drawable.ic_nav_perfil)
-                    setColorFilter(getColor(R.color.mar_acento))
-                    setPadding(dp(12), dp(12), dp(12), dp(12))
-                    contentDescription = "Perfil"
-                    setOnClickListener { ir(3) }
-                }
-                addView(perfil, LayoutParams(diametro, diametro, Gravity.CENTER_VERTICAL))
+                addView(destinos, LayoutParams(-1,-1).apply { marginEnd = dp(56) })
+                perfil.setOnClickListener { ir(3) }
+                perfil.clipToOutline = true
+                addView(perfil, LayoutParams(dp(48),dp(48), Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = dp(6) })
             }
         }
 
-        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-            super.onSizeChanged(w, h, oldw, oldh)
-            if (w <= context.dp(60)) return
-            val paso = (w - context.dp(60)) / 3
-            opciones.forEach { v -> v.layoutParams = v.layoutParams.apply { width = paso } }
-            seleccion.layoutParams = seleccion.layoutParams.apply { width = paso - context.dp(4) }
-            cambiar(actual, compacto, breve, true)
-        }
-
-        fun cambiar(indice: Int, cerrar: Boolean, reducir: Boolean, inmediato: Boolean = false) {
-            actual = indice
-            compacto = cerrar
-            breve = reducir
-            val d = context.dp(52).toFloat()
-            val largo = width - context.dp(60).toFloat()
-            if (largo <= 0) return
-            val paso = largo / 3
-            val unir = cerrar && resources.configuration.screenWidthDp >= 320 &&
-                rootView.findViewById<View>(R.id.layoutMini)?.visibility == VISIBLE
-            val centro = if (unir) 0f else (width - 2*d - context.dp(8)) / 2f
-            fun mover(v: View, x: Float, opacidad: Float, escala: Float = 1f, y: Float = 0f) {
-                v.animate().cancel()
-                if (inmediato || reducir) {
-                    v.translationX = x; v.translationY = y; v.alpha = opacidad; v.scaleX = escala
-                } else {
-                    v.animate().translationX(x).translationY(y).alpha(opacidad).scaleX(escala)
-                        .setDuration(if (cerrar) 230L else 290L).setInterpolator(DecelerateInterpolator(1.6f)).start()
-                }
-            }
-            mover(base, 0f, if (cerrar) 0f else .94f)
-            mover(seleccion, if (cerrar) centro + (d - paso) / 2 + context.dp(2) else indice * paso + context.dp(2),
-                1f, if (cerrar) context.dp(48) / (paso - context.dp(4)) else 1f)
-            opciones.forEachIndexed { i, v ->
-                val activa = i == indice
-                v.isSelected = activa
-                v.isClickable = activa || !cerrar
-                v.importantForAccessibility = if (v.isClickable) IMPORTANT_FOR_ACCESSIBILITY_YES else IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-                mover(v, if (cerrar && activa) centro + (d - paso)/2 else paso*i, if (cerrar && !activa) 0f else 1f)
-                mover(v.getChildAt(1), 0f, if (cerrar) 0f else 1f)
-                mover(v.getChildAt(0), 0f, 1f, y = if (cerrar) context.dp(8).toFloat() else 0f)
-            }
-            mover(perfil, if (cerrar && !unir) centro + d + context.dp(8) else width - d, 1f)
-            perfil.bringToFront()
+        fun cambiar(indice: Int) {
+            if (destinos.selectedItemId == indice + 1) return
+            sincronizando = true
+            try { destinos.selectedItemId = indice + 1 } finally { sincronizando = false }
         }
     }
 
@@ -136,10 +85,8 @@ internal object InicioPlus {
         }
         val dock = actual ?: Navegacion(barra.context, barra.background, (0 until barra.childCount)
             .map { barra.getChildAt(it) }.associateWith { it.visibility }, elegir).also {
-            barra.background = null
-            barra.addView(it, LinearLayout.LayoutParams(0, barra.context.dp(60), 1f).apply {
-                marginStart = barra.context.dp(12); marginEnd = marginStart
-            })
+            barra.setBackgroundColor(barra.context.getColor(R.color.mar_superficie))
+            barra.addView(it, LinearLayout.LayoutParams(0, barra.context.dp(72), 1f))
         }
         // Garantiza que ninguna pestaña legada de layoutBarra vuelva a mostrarse junto al dock único.
         dock.anteriores.keys.forEach { v -> if (v.visibility != View.GONE) v.visibility = View.GONE }
@@ -148,11 +95,7 @@ internal object InicioPlus {
             dock.perfil.setPadding(4, 4, 4, 4)
             dock.perfil.setImageDrawable(foto)
         }
-        dock.cambiar(activo, plegado, reducir)
-    }
-
-    fun actualizarCristal(barra: View, act: MainActivity) {
-        barra.findViewWithTag<Navegacion>("navegacion_musical")?.base?.background = act.vidrioSop(30)
+        dock.cambiar(activo)
     }
 
     fun limpiarFotoPerfil(barra: LinearLayout) {

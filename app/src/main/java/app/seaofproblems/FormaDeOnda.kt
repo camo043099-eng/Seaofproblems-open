@@ -128,9 +128,6 @@ class FormaDeOndaVista @JvmOverloads constructor(
     private val pincelLinea = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = GRIS; alpha = 120; strokeWidth = 3f; strokeCap = Paint.Cap.ROUND
     }
-    private val pulsoOnda = Runnable {
-        if (isAttachedToWindow && visibility == VISIBLE && windowVisibility == VISIBLE) invalidate()
-    }
     private var arrastrando = false
 
     // Estado de la animación (todo se resuelve en onDraw, sin hilos ni animadores sueltos)
@@ -172,9 +169,7 @@ class FormaDeOndaVista @JvmOverloads constructor(
             entrada = ((ahora - entradaInicio) / ENTRADA_MS).coerceIn(0f, 1f)
             if (entrada >= 1f) entradaInicio = 0L else pendiente = true
         }
-        val dif = progreso - mostrado
-        if (arrastrando || Math.abs(dif) < 0.0004f) mostrado = progreso
-        else { mostrado += dif * 0.2f; pendiente = true }
+        mostrado = progreso
         val objetivoRealce = if (arrastrando) 1f else 0f
         if (Math.abs(objetivoRealce - realce) < 0.01f) realce = objetivoRealce
         else { realce += (objetivoRealce - realce) * 0.22f; pendiente = true }
@@ -203,7 +198,6 @@ class FormaDeOndaVista @JvmOverloads constructor(
         val cuantas = (w / paso).toInt().coerceAtLeast(1)
         val altoMax = h * 0.46f * (1f + 0.14f * realce)
         val xCorte = w * mostrado
-        val latido = 0.5f + 0.5f * Math.sin(ahora / 240.0).toFloat()    // 0..1, ~1,5 pulsos por segundo
         for (i in 0 until cuantas) {
             // Re-muestreo: el pico mayor del tramo que representa esta barra.
             val desde = (i * picos.size / cuantas).coerceIn(0, picos.size - 1)
@@ -217,7 +211,7 @@ class FormaDeOndaVista @JvmOverloads constructor(
             // Junto al punto de reproducción las barras se agrandan y, si suena, laten
             val d = Math.abs(x - xCorte) / paso
             val campana = Math.exp(-(d * d) / 18.0).toFloat()
-            mitad *= 1f + campana * (0.06f + if (sonando) 0.12f * latido else 0f)
+            mitad *= 1f + campana * 0.06f
             mitad = (mitad * (1f - apagado)).coerceIn(1.5f * densidad, h / 2f)
             // La frontera acento/suave se funde en un par de barras en vez de cortar en seco
             val t = ((xCorte - x) / paso + 0.5f).coerceIn(0f, 1f)
@@ -229,14 +223,10 @@ class FormaDeOndaVista @JvmOverloads constructor(
             )
         }
         dibujarMarcas(canvas, w, h)
-        // Mientras algo se mueve (entrada, avance, realce) se pide el siguiente cuadro; en reposo con onda sonando se limita a ~30 fps
-        removeCallbacks(pulsoOnda)
         if (pendiente) postInvalidateOnAnimation()
-        else if (sonando && isAttachedToWindow && visibility == VISIBLE) postDelayed(pulsoOnda, 33L)
     }
 
     override fun onDetachedFromWindow() {
-        removeCallbacks(pulsoOnda)
         super.onDetachedFromWindow()
     }
 

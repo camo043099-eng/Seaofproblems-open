@@ -41,7 +41,7 @@ class PortadaInicio(ctx: Context, attrs: AttributeSet?) :
             alColor?.invoke(color)
             if (destacada) {
                 val tarjeta = parent as? android.view.View ?: return@pedir
-                tarjeta.background = AmbienteSonoro.vertical(base, ColorUtils.blendARGB(base, color, .18f), base)
+                tarjeta.setBackgroundColor(ColorUtils.blendARGB(base, color, .08f))
             }
         }
     }
