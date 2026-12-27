@@ -49,7 +49,8 @@ class DialogoCasa(private val ctx: Context) {
     fun setNeutralButton(t: String, f: ((Any?, Int) -> Unit)?) = apply { neutro = Boton(t, f, true) }
     fun setOnShowListener(f: () -> Unit) = apply { alMostrar = f }
     private var pieFijo = false
-    fun accionesFijas() = apply { pieFijo = true }
+    private var cabeceraFija: View? = null
+    fun accionesFijas(cabecera: View? = null) = apply { pieFijo = true; cabeceraFija = cabecera }
     fun create() = this
     fun dismiss() { hoja?.dismiss() }
     fun isShowing() = hoja?.isShowing == true
@@ -104,9 +105,16 @@ class DialogoCasa(private val ctx: Context) {
                 background = col.background
             }
             col.background = null
+            val altoFijo = if (cabeceraFija == null) 0 else (alto / 4).coerceIn(80, 144)
+            cabeceraFija?.let { grafica ->
+                (grafica.parent as? android.view.ViewGroup)?.removeView(grafica)
+                contenedor.addView(grafica, LinearLayout.LayoutParams(-1, dp(altoFijo)).apply {
+                    marginStart = dp(16); marginEnd = dp(16); topMargin = dp(16)
+                })
+            }
             contenedor.addView(androidx.core.widget.NestedScrollView(ctx).apply {
                 addView(col)
-            }, LinearLayout.LayoutParams(-1, dp((alto - 84).coerceAtLeast(108))))
+            }, LinearLayout.LayoutParams(-1, dp((alto - 84 - altoFijo - (if (altoFijo > 0) 16 else 0)).coerceAtLeast(72))))
             val acciones = LinearLayout(ctx).apply { setPadding(dp(12), dp(8), dp(12), dp(16)) }
             botones.forEachIndexed { i, b ->
                 b.textSize = 14f

@@ -21,6 +21,16 @@ En macOS o Linux, ejecuta `sh gradlew :app:assembleDebug :app:testDebugUnitTest`
 - **Ajustes**. Busca «Wi-Fi», «Datos móviles», «Ruta de audio», «Letra» o «Fuentes». Los límites de resolución se aplican en modo automático.
 - **Extensiones**. Añade un manifiesto HTTPS de confianza. Las fuentes tienen permisos de búsqueda y reproducción independientes. Arrastra para cambiar el orden. Tras tres fallos consecutivos se suspenden las consultas hasta que retires la fuente de cuarentena.
 
+## Controles del reproductor
+
+Abre los tres puntos junto al título para cambiar el diseño, consultar la ruta o ajustar el sonido. Desliza las vistas previas y pulsa **Aplicar**. En la letra, toca la miniatura para volver al reproductor o usa **Atrás** para volver a Música.
+
+**Ruta de audio** separa el formato recibido, el procesamiento PCM y la salida que informa Android. La frecuencia y los bits del archivo pueden diferir de los que procesa la aplicación. Un flujo FLAC puede proceder de una conversión previa con pérdidas. La aplicación no certifica la señal física del DAC.
+
+Si la búsqueda interna identifica una alternativa en plena reproducción, se conserva el audio actual. La alternativa solo puede elegirse en una apertura posterior desde cero durante los siguientes 15 minutos, con red permitida y la fuente disponible. Reanudar desde una posición guardada conserva la ruta original.
+
+El ecualizador gráfico ofrece 10 o 31 bandas con pasos de 0,5 dB. En **PEQ**, los filtros de pico y estante admiten ganancia. Los filtros pasa bajos, pasa altos y de rechazo se configuran por frecuencia y factor Q. La curva de respuesta es una estimación de los filtros.
+
 ## Fuentes y privacidad
 
 La búsqueda en extensiones comunica el texto a las fuentes habilitadas y autorizadas para buscar y reproducir. Cada servidor conoce la dirección de red del cliente. Se aceptan descripciones JSON, sin instalación de scripts. La consulta de catálogos usa un cliente independiente, sin cookies de la cuenta de SOP.

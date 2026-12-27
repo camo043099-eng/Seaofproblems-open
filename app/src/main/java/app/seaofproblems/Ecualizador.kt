@@ -30,7 +30,14 @@ import kotlin.math.sqrt
 import kotlin.math.tanh
 
 /** Un filtro paramétrico: frecuencia Hz, ganancia dB, Q y tipo (0 pico, 1 estante grave, 2 estante agudo), como en Onda. */
-data class FiltroEq(val f: Double, val g: Double, val q: Double, val t: Int)
+data class FiltroEq(val f: Double, val g: Double, val q: Double, val t: Int) {
+    val codigo get() = codigoTipo(t)
+    companion object {
+        fun codigoTipo(t: Int): String = when (t) {
+            1 -> "LSC"; 2 -> "HSC"; 3 -> "LP"; 4 -> "HP"; 5 -> "NO"; else -> "PK"
+        }
+    }
+}
 
 /** Todos los ajustes de audio de Onda que actúan sobre la señal (NucleoEq + Reverb), en una foto inmutable. */
 data class AjustesAudio(
@@ -305,7 +312,7 @@ object Ecualizador {
             for (i in 0 until min(a.length(), MAX_FILTROS)) {
                 val r = a.optJSONArray(i) ?: continue
                 val t = r.optInt(3, 0)
-                fl.add(FiltroEq(r.optDouble(0, 1000.0).coerceIn(15.0, 20000.0), r.optDouble(1, 0.0).coerceIn(-18.0, 18.0), r.optDouble(2, 1.0).coerceIn(0.1, 18.0), if (t == 1 || t == 2) t else 0))
+                fl.add(FiltroEq(r.optDouble(0, 1000.0).coerceIn(15.0, 20000.0), r.optDouble(1, 0.0).coerceIn(-18.0, 18.0), r.optDouble(2, 1.0).coerceIn(0.1, 18.0), if (t in 1..5) t else 0))
             }
         }
         filtros = fl
@@ -407,11 +414,13 @@ object Ecualizador {
             rePre.find(linea)?.let { pre = it.groupValues[1].toDoubleOrNull() ?: 0.0; return@let }
             val m = reF.find(linea) ?: continue
             if (m.groupValues[1].equals("off", true)) continue
-            val tipo = when (m.groupValues[2].uppercase()) { "PK", "PEQ" -> 0; "LSC", "LS", "LSQ" -> 1; "HSC", "HS", "HSQ" -> 2; else -> -1 }
+            val tipo = when (m.groupValues[2].uppercase()) { "PK", "PEQ" -> 0; "LSC", "LS", "LSQ" -> 1; "HSC", "HS", "HSQ" -> 2; "LP", "LPQ" -> 3; "HP", "HPQ" -> 4; "NO", "NOTCH" -> 5; else -> -1 }
             if (tipo < 0) { ignorados++; continue }
+            val frecuencia = m.groupValues[3].toDoubleOrNull()
+            if (frecuencia == null || !frecuencia.isFinite()) { ignorados++; continue }
             res.add(
                 FiltroEq(
-                    m.groupValues[3].toDouble().coerceIn(15.0, 20000.0),
+                    frecuencia.coerceIn(15.0, 20000.0),
                     (m.groupValues[4].toDoubleOrNull() ?: 0.0).coerceIn(-18.0, 18.0),
                     (m.groupValues[5].toDoubleOrNull() ?: (if (tipo == 0) 1.0 else 0.7)).coerceIn(0.1, 18.0),
                     tipo
@@ -423,8 +432,8 @@ object Ecualizador {
 
     fun aTextoAutoEQ(): String {
         val sb = StringBuilder("Preamp: ${"%.1f".format(java.util.Locale.US, preamp)} dB\n")
-        filtrosActuales().filter { abs(it.g) >= 0.01 }.forEachIndexed { i, f ->
-            val t = when (f.t) { 1 -> "LSC"; 2 -> "HSC"; else -> "PK" }
+        filtrosActuales().filter { it.t in 3..5 || abs(it.g) >= 0.01 }.forEachIndexed { i, f ->
+            val t = f.codigo
             sb.append("Filter ${i + 1}: ON $t Fc ${java.util.Locale.US.let { l -> "%.1f".format(l, f.f) }} Hz Gain ${"%.1f".format(java.util.Locale.US, f.g)} dB Q ${"%.2f".format(java.util.Locale.US, f.q)}\n")
         }
         return sb.toString()
@@ -726,9 +735,11 @@ class EqProcesador : BaseAudioProcessor() {
                 if (fl == null) { neutro(i); continue }
                 fr = fl.f; gd = fl.g; qq = fl.q; t = fl.t
             } else if (i == MAXF) { fr = a.tfG; gd = a.grave; qq = a.tqG; t = 1 } else { fr = a.tfA; gd = a.agudo; qq = a.tqA; t = 2 }
-            if (!a.encendido && i < MAXF || abs(gd) < 0.01 || fr >= hz / 2.0) { neutro(i); continue }
+            if ((!a.encendido && i < MAXF) || (t !in 3..5 && abs(gd) < 0.01) || fr >= hz / 2.0) { neutro(i); continue }
             alguna = true
-            calcular(i, fr, gd, qq, t)
+            if (t in 3..5) {
+                EqAvanzado.coefBiquad(FiltroEq.codigoTipo(t), fr, 0.0, qq, hz.toDouble()).copyInto(coef[i])
+            } else calcular(i, fr, gd, qq, t)
         }
         // Margen automático (de Onda): se baja la ganancia lo que el ecualizador sube como máximo, para que los picos no se recorten
         var maxDb = 0.0

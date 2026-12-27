@@ -1920,7 +1920,16 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnCompartir).setOnClickListener { compartirEnlaceActual() }
         findViewById<View>(R.id.btnColaVideo).setOnClickListener { mostrarColaUnica() }
         findViewById<View>(R.id.accCola).setOnClickListener { mostrarColaUnica() }
-        findViewById<View>(R.id.btnMusCompartir).setOnClickListener { compartirEnlaceActual() }
+        findViewById<ImageView>(R.id.btnMusCompartir).apply {
+            if (esTv) setOnClickListener { compartirEnlaceActual() }
+            else {
+                visibility = View.VISIBLE
+                layoutParams = layoutParams.apply { width = dp(48); height = dp(48) }
+                setImageResource(R.drawable.ic_op_tres_puntos)
+                contentDescription = "Opciones de la canción"
+                setOnClickListener { opcionesDeCancion() }
+            }
+        }
         btnDescargar.setOnClickListener { mostrarHojaDescarga() }
         btnMusDescargar.setOnClickListener { mostrarHojaDescarga() }
 
@@ -3956,6 +3965,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun cambiarPerfil(p: Perfil) {
+        app.seaofproblems.plus.MejoraCalidad.limpiarVetos()
         perfilActivo = p
         actualizarBarraSync(CuentaGoogle.estadoSync(p.id))
         colaManual.clear()   // la cola de un perfil jamás pasa a otro
@@ -5999,10 +6009,48 @@ class MainActivity : AppCompatActivity() {
         DialogoCasa(this).setTitle("Fuentes internas de calidad").setView(col).setNegativeButton("Cerrar", null).show()
     }
 
+    private fun opcionesDeCancion() {
+        val local = itemActual?.url?.let { esAudioDelDispositivo(it) } == true
+        val acciones = ArrayList<Triple<Int, String, () -> Unit>>()
+        fun opcion(icono: Int, nombre: String, ejecutar: () -> Unit) {
+            acciones.add(Triple(icono, nombre, ejecutar))
+        }
+        opcion(R.drawable.ic_op_imagen, "Diseño del reproductor") {
+            (ivCaratula as? PortadaInicio)?.let { app.seaofproblems.plus.editarPanel(this, it) }
+        }
+        opcion(R.drawable.ic_op_audio, "Ruta de audio") { mostrarInfoAudioDialog() }
+        opcion(R.drawable.ic_op_ecualizador, "Ecualizador") { mostrarMenuReproductor("ecualizador") }
+        opcion(R.drawable.ic_op_lista, "Letra y traducción") { abrirLetraPlus() }
+        opcion(R.drawable.ic_op_cola, "Cola de reproducción") { mostrarColaUnica() }
+        opcion(R.drawable.ic_op_luna, "Temporizador") { dialogoTemporizador { actualizarLunaDormir() } }
+        opcion(R.drawable.ic_op_agregar, "Guardar en una lista") { itemActual?.let { mostrarHojaGuardarEnLista(it) } }
+        if (!local) {
+            opcion(R.drawable.ic_op_mix, "Iniciar radio") { iniciarMixDesdeActual() }
+            opcion(R.drawable.ic_op_compartir, "Compartir enlace") { compartirEnlaceActual() }
+            opcion(R.drawable.ic_social_comentario, "Comentarios") { socialMusica.com.performClick() }
+            opcion(R.drawable.ic_social_like, "Me gusta") { socialMusica.like.performClick() }
+            opcion(R.drawable.ic_social_dislike, "No me gusta") { socialMusica.dislike.performClick() }
+            opcion(R.drawable.ic_op_descargar, "Descargar con extensión") { plus?.descargar(this, itemActual) }
+        }
+        opcion(R.drawable.ic_op_ajustes, "Más ajustes") { mostrarMenuReproductor() }
+        DialogoCasa(this).setTitle("Reproductor").setItems(acciones.map { it.second }.toTypedArray(),
+            acciones.map { it.first }.toIntArray()) { _, i -> acciones[i].third() }.show()
+    }
+
+    private fun esAudioDelDispositivo(uri: String) = uri.startsWith("content:") ||
+        uri.startsWith("file:") || uri.startsWith("/") || uri.startsWith("sinconexion") ||
+        Edicion.detalleCalidadLab(uri) != null
+
     private fun mostrarInfoAudioDialog() {
+        val panel = app.seaofproblems.plus.RutaAudioVista(this) { estadoRutaAudio() }
+        DialogoCasa(this).setTitle("Ruta de audio").setView(panel)
+            .setPositiveButton("Listo", null).show()
+    }
+
+    private fun estadoRutaAudio(): app.seaofproblems.plus.RutaAudioVista.Estado {
         val af = ReproductorService.audioFormatActual()
         val codec = af?.sampleMimeType.orEmpty()
-        val br = if ((af?.bitrate ?: 0) > 0) af!!.bitrate / 1000 else EqAvanzado.bitrateActualKbps
+        val br = (af?.bitrate ?: 0).coerceAtLeast(0) / 1000
         val x = player?.currentMediaItem?.mediaMetadata?.extras
         val rgTxt = buildString {
             if (x?.containsKey("rgGainDb") == true) append("Pista ${"%.2f".format(x.getDouble("rgGainDb"))} dB ")
@@ -6038,17 +6086,19 @@ class MainActivity : AppCompatActivity() {
         val origenTxt = when {
             itemActual == null -> "Sin reproducción"
             player?.currentMediaItem?.mediaMetadata?.extras?.getBoolean(app.seaofproblems.plus.MejoraCalidad.EXTRA_MEJORADA, false) == true ->
-                "Fuente mejorada · " + player?.currentMediaItem?.mediaMetadata?.extras?.getString(app.seaofproblems.plus.MejoraCalidad.EXTRA_FUENTE).orEmpty()
+                "Fuente mejorada"
             itemActual?.url?.startsWith("sop-audio:") == true -> "Extensión de audio"
-            MusicaLocal.esLocal(itemActual?.url.orEmpty()) -> "Biblioteca del dispositivo"
+            esAudioDelDispositivo(itemActual?.url.orEmpty()) -> "Biblioteca del dispositivo"
             else -> "Catálogo en línea"
         }
-        DialogoCasa(this)
-            .setTitle("Ruta de audio")
-            .setMessage(origenTxt + "\n" + mejoraTxt + "\n\n" + info + "\n\nSalida de Android · " + Ecualizador.nombreRuta() +
-                "\nEl sistema puede mezclar o remuestrear. La señal física del DAC y la salida bit-perfect no se han verificado.")
-            .setPositiveButton("Cerrar", null)
-            .show()
+        val etiqueta = Edicion.etiquetaCalidadLab(itemActual?.url, codec,
+            af?.sampleRate ?: 0, af?.bitrate ?: 0, af?.pcmEncoding ?: 0)
+        val formato = etiqueta?.first ?: app.seaofproblems.plus.calidadEntrada(codec, af?.sampleRate ?: 0, af?.bitrate ?: 0)
+        val pcm = if (af == null) "Sin datos" else listOf(EqProcesador.entradaTxt, EqProcesador.salidaTxt)
+            .filter { it.isNotBlank() }.distinct().joinToString(" → ").ifEmpty { "Sin datos" }
+        return app.seaofproblems.plus.RutaAudioVista.Estado(origenTxt, formato, pcm, Ecualizador.nombreRuta(),
+            if (origenTxt == "Biblioteca del dispositivo") "Se reproduce el archivo del dispositivo." else mejoraTxt,
+            info, codec == MimeTypes.AUDIO_FLAC && etiqueta?.second != true, player?.isPlaying == true)
     }
 
     private fun mostrarColasGuardadasDialog(alCargar: () -> Unit) {
@@ -12252,6 +12302,11 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { dialogoTemporizador { actualizarLunaDormir() } }
             actualizarLunaDormir()
         }
+        if (!esTv) {
+            findViewById<View>(R.id.btnMusRew).visibility = View.GONE
+            findViewById<View>(R.id.btnMusFwd).visibility = View.GONE
+            findViewById<View>(R.id.btnMusOpciones).visibility = View.GONE
+        }
         findViewById<View>(R.id.btnMiniCola).setOnClickListener { mostrarColaUnica() }
 
         // Caratula lateral: izquierda = siguiente, derecha = anterior; la caratula acompana al dedo y se asienta al soltar
@@ -12505,6 +12560,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     // Botón «˅»: mismo recorrido que el arrastre, completo
+    internal fun volverDeLetra() {
+        if (isDestroyed || isFinishing || scrollMusica.visibility != View.VISIBLE) return
+        if (modoMusica) minimizarMusica() else irASeccion("inicio", true)
+    }
+
     private fun minimizarMusica() {
         completarMinimizarMusica(0f)
     }
@@ -13211,7 +13271,7 @@ class MainActivity : AppCompatActivity() {
                 is ViewGroup -> for (i in 0 until v.childCount) tintaVista(v.getChildAt(i))
             }
         }
-        listOf(R.id.btnMusMinimizar, R.id.btnMusPrev, R.id.btnMusRew, R.id.btnMusFwd, R.id.btnMusNext, R.id.btnMusCola, R.id.btnMusOpciones)
+        listOf(R.id.btnMusMinimizar, R.id.btnMusCompartir, R.id.btnMusPrev, R.id.btnMusRew, R.id.btnMusFwd, R.id.btnMusNext, R.id.btnMusCola, R.id.btnMusOpciones)
             .forEach { id -> findViewById<View>(id)?.let { tintaVista(it) } }
         // Play/pausa: placa blanca sólida con bordes finos, icono #1D2456 y sombra en capas marcada
         Vidrio.quitar(btnMusPlay)
@@ -13431,7 +13491,8 @@ class MainActivity : AppCompatActivity() {
                 DialogoCasa(this)
                     .setTitle("Calidad real del audio")
                     .setMessage(det)
-                    .setPositiveButton("Ver detalle completo") { _, _ -> Edicion.abrirDetalleLab(this, item.url) }
+                    .setPositiveButton("Ruta de audio") { _, _ -> mostrarInfoAudioDialog() }
+                    .setNeutralButton("Análisis") { _, _ -> Edicion.abrirDetalleLab(this, item.url) }
                     .setNegativeButton("Cerrar", null)
                     .show()
             }
@@ -14452,7 +14513,7 @@ class MainActivity : AppCompatActivity() {
                 handler.postDelayed({ try { completarDuracionHistorial() } catch (_: Throwable) {} }, 1200)
                 itemActual?.takeIf { it.esMusica && !it.esDirecto && !esShort(it) }?.let { itMus ->
                     val motorMejora = player
-                    if (motorMejora != null) {
+                    if (motorMejora != null && !incognitoActivo && !restaurandoCola) {
                         val mimeAct = ReproductorService.audioFormatActual()?.sampleMimeType
                         app.seaofproblems.plus.MejoraCalidad.intentarMejorar(
                             this@MainActivity,
@@ -14823,7 +14884,10 @@ class MainActivity : AppCompatActivity() {
         Ecualizador.fijarRg(mediaItem)
         p.stop()
         p.clearMediaItems()
-        if (inicioMs > 0) p.setMediaItem(mediaItem, inicioMs) else p.setMediaItem(mediaItem)
+        val entrada = if (itemActual?.esMusica == true && !incognitoActivo && !restaurarEnPausa)
+            app.seaofproblems.plus.MejoraCalidad.alAbrir(this, mediaItem, inicioMs, modoSinConexionTotal())
+            else mediaItem
+        if (inicioMs > 0) p.setMediaItem(entrada, inicioMs) else p.setMediaItem(entrada)
         p.prepare()
         if (restaurarEnPausa) { restaurarEnPausa = false; p.pause(); handler.postDelayed({ restaurandoCola = false }, 1500) } else p.play()   // cola restaurada: nunca suena sola al abrir
         handler.removeCallbacks(watchdogMusica)
@@ -16429,7 +16493,12 @@ class MainActivity : AppCompatActivity() {
         socialMusica.raiz.visibility = View.VISIBLE
         deslizable.addView(socialMusica.raiz)
         cont.addView(deslizable, cont.indexOfChild(tvMusCanal) + 1, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-        agregarCapsulasMusica(socialMusica.raiz)
+        if (esTv) agregarCapsulasMusica(socialMusica.raiz)
+        else {
+            deslizable.visibility = View.GONE
+            btnMusFav.visibility = View.VISIBLE
+            btnMusFav.layoutParams = btnMusFav.layoutParams.apply { width = dp(48); height = dp(48) }
+        }
         crearTarjetaLetra(cont)
         crearLineaDesde(cont)
         // Nombres largos: corren en marquesina (titulo y artista del reproductor, titulo y artista de la mini barra)

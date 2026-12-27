@@ -1,12 +1,12 @@
 /*
- * Mejora de calidad en segundo plano sin corte audible para SOP Open (motor Fish).
+ * Selección de calidad en segundo plano para SOP Open (motor Fish).
  * Copyright © 2026 SOP
  * SPDX-License-Identifier: GPL-3.0-only
  *
  * Concepto estudiado en UMtify (`QualityUpgrade.kt`, GPL-3.0):
  * empieza rápido en Opus/AAC, busca en segundo plano un FLAC/WAV real coincidente,
- * valida cabecera mágica y duración, y cambia en el mismo segundo con fundido corto.
- * Si falla o no alinea, conserva el audio original sin bucle ni cortes.
+ * valida cabecera y duración, y reserva la alternativa para una apertura desde cero.
+ * Una coincidencia de duración no demuestra alineación de muestras.
  */
 package app.seaofproblems.plus
 
@@ -17,7 +17,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -47,7 +46,6 @@ data class ReporteMejora(
 
 @UnstableApi
 object MejoraCalidad {
-    private const val TAG = "MejoraCalidad"
     const val EXTRA_MEJORADA = "sop_calidad_mejorada"
     const val EXTRA_FUENTE = "sop_fuente_nombre"
     const val EXTRA_RESUMEN = "sop_flac_resumen"
@@ -107,6 +105,7 @@ object MejoraCalidad {
     /** Registra fallo si una pista mejorada rompe dentro de los primeros 6 s tras el cambio. */
     fun siFalloMejoradaRevertir(motor: Player, mediaId: String?): Boolean {
         if (mediaId.isNullOrBlank()) return false
+        if (motor.currentMediaItem?.mediaMetadata?.extras?.getBoolean(EXTRA_MEJORADA) != true) return false
         val tSwap = momentoSwap.remove(mediaId) ?: return false
         if (SystemClock.elapsedRealtime() - tSwap > 6_500L) return false
         val orig = originales.remove(mediaId) ?: return false
@@ -115,15 +114,15 @@ object MejoraCalidad {
         reportes[mediaId] = ReporteMejora(
             mediaId = mediaId,
             fase = FaseMejora.REVERTIDA,
-            motivo = "El flujo mejorado falló; seguimos con el audio original sin corte.",
+            motivo = "La alternativa falló. Se recuperó la pista original.",
             originalMime = prev?.originalMime.orEmpty()
         )
-        Log.i(TAG, "revert vid=$mediaId motivo=error_tras_swap")
+
         val pos = motor.currentPosition.coerceAtLeast(0L)
-        motor.volume = 1f
+        val continuar = motor.playWhenReady
         motor.setMediaItem(orig, pos)
         motor.prepare()
-        motor.play()
+        motor.playWhenReady = continuar
         return true
     }
 
@@ -142,7 +141,7 @@ object MejoraCalidad {
             esMusica = item.esMusica,
             esLocal = MusicaLocal.esLocal(id),
             mimeActual = mimeActual,
-            yaIntentada = reportes[id]?.let { it.fase == FaseMejora.BUSCANDO || it.fase == FaseMejora.MEJORADA || it.fase == FaseMejora.SIN_MEJORA } == true,
+            yaIntentada = reportes[id]?.let { it.fase == FaseMejora.PENDIENTE || it.fase == FaseMejora.BUSCANDO || it.fase == FaseMejora.MEJORADA || it.fase == FaseMejora.SIN_MEJORA } == true,
             enVeto = id in vetadas,
             sinConexion = sinConexion,
             redMedida = redMedida,
@@ -157,89 +156,72 @@ object MejoraCalidad {
             return
         }
 
-        val originalItem = motor.currentMediaItem?.takeIf { it.mediaId == id } ?: return
-        originales[id] = originalItem
+        if (motor.currentMediaItem?.mediaId != id) return
         intentoActivoId = id
         val repBuscando = ReporteMejora(id, FaseMejora.BUSCANDO, "Buscando FLAC verificado en fuentes internas…", originalMime = mimeActual.orEmpty())
         reportes[id] = repBuscando
         alCambiarEstado?.invoke(repBuscando)
-        Log.i(TAG, "search_start titulo=${item.titulo} artista=${item.canal} dur=${item.duracionSeg} mime=$mimeActual")
+
 
         val appCtx = ctx.applicationContext
         val durSeg = item.duracionSeg.takeIf { it > 0L }
             ?: (motor.duration.takeIf { it > 0L }?.div(1000L) ?: 0L)
 
         io.execute {
-            val (flujo, motivo) = FuentesInternas.buscarMejorFlac(
+            val (flujo, _) = FuentesInternas.buscarMejorFlac(
                 appCtx,
                 item.titulo,
                 item.canal.orEmpty(),
                 durSeg
             )
             ui.post {
-                if (intentoActivoId != id) return@post
+                if (intentoActivoId != id || motor.currentMediaItem?.mediaId != id || reportes[id] !== repBuscando) {
+                    reportes.remove(id, repBuscando)
+                    return@post
+                }
                 if (flujo == null) {
-                    val rep = ReporteMejora(id, FaseMejora.SIN_MEJORA, motivo, originalMime = mimeActual.orEmpty())
+                    val rep = ReporteMejora(id, FaseMejora.SIN_MEJORA, "Sin alternativa verificada para esta canción", originalMime = mimeActual.orEmpty())
                     reportes[id] = rep
-                    Log.i(TAG, "no_upgrade vid=$id motivo=$motivo")
+
                     alCambiarEstado?.invoke(rep)
                     return@post
                 }
                 if (motor.currentMediaItem?.mediaId != id || id in vetadas) return@post
-                aplicarSwapSuave(motor, originalItem, id, flujo, mimeActual.orEmpty(), alCambiarEstado)
+                val rep = ReporteMejora(id, FaseMejora.PENDIENTE,
+                    "Alternativa disponible al volver a iniciar desde cero", flujo, mimeActual.orEmpty())
+                reportes[id] = rep
+                alCambiarEstado?.invoke(rep)
             }
         }
     }
 
-    private fun aplicarSwapSuave(
-        motor: Player,
-        original: MediaItem,
-        id: String,
-        flujo: FlujoVerificado,
-        originalMime: String,
-        alCambiarEstado: ((ReporteMejora) -> Unit)?
-    ) {
+    internal fun permiteInicio(posMs: Long, edad: Long, disponible: Boolean, redPermitida: Boolean): Boolean =
+        posMs == 0L && edad in 0..900_000L && disponible && redPermitida
+
+    /** Se llama antes de preparar el audio. Nunca sustituye el recurso de una sesión en curso. */
+    fun alAbrir(ctx: Context, original: MediaItem, posicion: Long, sinRed: Boolean): MediaItem {
+        val id = original.mediaId
+        val rep = reportes[id] ?: return original
+        if (rep.fase != FaseMejora.PENDIENTE && rep.fase != FaseMejora.MEJORADA) return original
+        val flujo = rep.flujo ?: return original
+        val edad = System.currentTimeMillis() - rep.marcaMs
+        val activa = FuentesInternas.estadoTodas(ctx).any { it.id == flujo.fuenteId && it.activa && it.disponible }
+        val red = !sinRed && (!esRedMedida(ctx) || FuentesInternas.permitirEnDatos(ctx))
+        if (!permiteInicio(posicion, edad, activa, red) || id in vetadas) {
+            reportes.remove(id, rep)
+            return original
+        }
         val extras = Bundle(original.mediaMetadata.extras ?: Bundle()).apply {
             putBoolean(EXTRA_MEJORADA, true)
-            putString(EXTRA_FUENTE, flujo.fuenteNombre)
             putString(EXTRA_RESUMEN, flujo.resumen)
         }
-        val meta = original.mediaMetadata.buildUpon()
-            .setExtras(extras)
-            .build()
-        val nuevo = MediaItem.Builder()
-            .setMediaId(id)
-            .setUri(flujo.url)
-            .setMimeType(flujo.mimeType)
-            .setMediaMetadata(meta)
-            .build()
-
-        val pos = motor.currentPosition.coerceAtLeast(0L)
-        val estabaSonando = motor.playWhenReady
+        originales.clear()
+        momentoSwap.clear()
+        originales[id] = original
         momentoSwap[id] = SystemClock.elapsedRealtime()
-        reportes[id] = ReporteMejora(
-            mediaId = id,
-            fase = FaseMejora.MEJORADA,
-            motivo = "Mejorada sin corte · ${flujo.resumen}",
-            flujo = flujo,
-            originalMime = originalMime
-        )
-        Log.i(TAG, "upgraded vid=$id fuente=${flujo.fuenteNombre} codec=${flujo.codec} bits=${flujo.bitsPorMuestra} hz=${flujo.frecuenciaHz} posMs=$pos")
-        alCambiarEstado?.invoke(reportes[id]!!)
-
-        // Fundido corto (baja -> cambia en el mismo segundo -> sube) para evitar chasquidos.
-        motor.volume = 0.15f
-        motor.setMediaItem(nuevo, pos)
-        motor.prepare()
-        if (estabaSonando) motor.play()
-        val pasos = 6
-        for (i in 1..pasos) {
-            ui.postDelayed({
-                if (motor.currentMediaItem?.mediaId == id) {
-                    motor.volume = 0.15f + (0.85f * i / pasos)
-                }
-            }, i * 35L)
-        }
+        reportes[id] = rep.copy(fase = FaseMejora.MEJORADA, motivo = "Alternativa seleccionada al iniciar")
+        return original.buildUpon().setUri(flujo.url).setMimeType(flujo.mimeType)
+            .setMediaMetadata(original.mediaMetadata.buildUpon().setExtras(extras).build()).build()
     }
 
     private fun esRedMedida(ctx: Context): Boolean = try {

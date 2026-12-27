@@ -90,6 +90,8 @@ object MandosPlus : ControlesPlus {
         val acento = getColor(R.color.mar_acento)
         val activar = androidx.appcompat.widget.SwitchCompat(act).apply {
             text = "Ecualizador   ·   " + eq.nombreRuta()
+            textSize = 16f
+            setTypeface(null, Typeface.BOLD)
             setTextColor(getColor(R.color.mar_texto))
             minHeight = px(48)
             isChecked = eq.encendido
@@ -105,7 +107,12 @@ object MandosPlus : ControlesPlus {
         }
         raiz.addView(activar)
         val curva = CurvaEqVista(act, getColor(R.color.mar_acento), getColor(R.color.mar_texto_suave))
-        raiz.addView(curva, -1, px(112))
+        curva.background = GradientDrawable().apply {
+            cornerRadius = px(20).toFloat()
+            setColor(getColor(R.color.mar_elevada))
+        }
+        curva.setPadding(px(8), px(8), px(8), px(8))
+        raiz.addView(curva, LinearLayout.LayoutParams(-1, px(154)).apply { topMargin = px(10) })
         val margen = etiqueta("")
         raiz.addView(margen, -1, px(48))
         val previoManual = SeekBar(act).apply {
@@ -116,7 +123,7 @@ object MandosPlus : ControlesPlus {
         fun respuesta(): FloatArray = EqAvanzado.calcularCurvaRespuesta(
             doubleArrayOf(), floatArrayOf(), 0.0, eq.grave, eq.tfG, eq.agudo, eq.tfA, EqAvanzado.bassBoost,
             filtrosExtra = eq.filtrosActuales().take(Ecualizador.MAX_FILTROS).map {
-                Triple(when(it.t) { 1 -> "LSC"; 2 -> "HSC"; else -> "PK" }, doubleArrayOf(it.f, it.q), it.g)
+                Triple(it.codigo, doubleArrayOf(it.f, it.q), it.g)
             })
         fun actualizar() {
             val forma = respuesta()
@@ -146,14 +153,19 @@ object MandosPlus : ControlesPlus {
             eq.ponerPorSalida(it, prefs)
         })
         val modos = LinearLayout(act)
-        raiz.addView(modos)
+        modos.background = GradientDrawable().apply {
+            cornerRadius = px(24).toFloat()
+            setColor(getColor(R.color.mar_elevada))
+        }
+        modos.setPadding(px(4), px(4), px(4), px(4))
+        raiz.addView(modos, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(12); topMargin = px(10) })
         val perfiles = LinearLayout(act)
         raiz.addView(HorizontalScrollView(act).apply { addView(perfiles); isHorizontalScrollBarEnabled = false })
         val bandas = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
         raiz.addView(bandas)
         fun pintar() {
             modos.removeAllViews()
-            listOf("Dynamic", "Manual", "PEQ").forEachIndexed { index, titulo ->
+            listOf("Dinámico", "Manual", "PEQ").forEachIndexed { index, titulo ->
                 val seleccionado = when (index) {
                     0 -> eq.modo != "param" && EqAvanzado.realceAutoBitrate
                     1 -> eq.modo != "param" && !EqAvanzado.realceAutoBitrate
@@ -202,15 +214,19 @@ object MandosPlus : ControlesPlus {
                     })
                 }
                 eq.filtros.take(Ecualizador.MAX_FILTROS).forEachIndexed { i, filtro ->
-                    val nombreTipo = when (filtro.t) { 1 -> "Estante grave"; 2 -> "Estante agudo"; else -> "Pico" }
-                    bandas.addView(UiCasa.accion(act, "%.0f Hz · %s".format(filtro.f, nombreTipo), "%.1f dB · Q %.2f".format(filtro.g, filtro.q)) {
+                    val tipos = listOf("Pico", "Estante grave", "Estante agudo", "Pasa bajos", "Pasa altos", "Rechazo")
+                    val nombreTipo = tipos.getOrElse(filtro.t) { "Pico" }
+                    val datos = if (filtro.t >= 3) "Q %.2f".format(filtro.q) else "%.1f dB · Q %.2f".format(filtro.g, filtro.q)
+                    bandas.addView(UiCasa.accion(act, "%.0f Hz · %s".format(filtro.f, nombreTipo), datos) {
                         val editor = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-                        var tipoElegido = filtro.t.coerceIn(0, 2)
-                        val tipos = listOf("Pico", "Estante grave", "Estante agudo")
-                        val filaTipos = LinearLayout(act)
+                        var tipoElegido = filtro.t.coerceIn(0, 5)
+                        val grupos = List(2) { LinearLayout(act).also { editor.addView(it) } }
+                        var campoGanancia: EditText? = null
                         fun pintarTipos() {
-                            filaTipos.removeAllViews()
+                            grupos.forEach { it.removeAllViews() }
+                            campoGanancia?.isEnabled = tipoElegido < 3
                             tipos.forEachIndexed { tIdx, tNombre ->
+                                val filaTipos = grupos[tIdx / 3]
                                 filaTipos.addView(etiqueta(tNombre).apply {
                                     textSize = 13f
                                     setTextColor(getColor(if (tipoElegido == tIdx) R.color.mar_acento else R.color.mar_texto_suave))
@@ -224,7 +240,6 @@ object MandosPlus : ControlesPlus {
                             }
                         }
                         pintarTipos()
-                        editor.addView(filaTipos)
                         fun campo(titulo: String, valor: Double): EditText {
                             editor.addView(etiqueta(titulo))
                             return EditText(act).apply {
@@ -236,12 +251,14 @@ object MandosPlus : ControlesPlus {
                         }
                         val hz = campo("Frecuencia · 20–20000 Hz", filtro.f)
                         val gain = campo("Ganancia · −12 a 12 dB", filtro.g)
-                        val q = campo("Q · 0,1 a 12", filtro.q)
+                        campoGanancia = gain
+                        gain.isEnabled = tipoElegido < 3
+                        val q = campo("Q · 0,1 a 18", filtro.q)
                         fun EditText.valor() = text.toString().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
                         val hoja = DialogoCasa(act).setTitle("Filtro ${i + 1}").setView(editor)
                         hoja.setPositiveButtonSinCerrar("Aplicar") {
-                            val a = hz.valor(); val b = gain.valor(); val c = q.valor()
-                            if (a == null || a !in 20.0..20000.0 || b == null || b !in -12.0..12.0 || c == null || c !in 0.1..12.0 || eq.filtros.getOrNull(i) != filtro) {
+                            val a = hz.valor(); val b = if (tipoElegido >= 3) 0.0 else gain.valor(); val c = q.valor()
+                            if (a == null || a !in 20.0..20000.0 || b == null || b !in -12.0..12.0 || c == null || c !in 0.1..18.0 || eq.filtros.getOrNull(i) != filtro) {
                                 Toast.makeText(act, "Revisa los límites del filtro.", Toast.LENGTH_SHORT).show()
                             } else {
                                 eq.cambiar(prefs) { eq.filtros[i] = filtro.copy(f = a, g = b, q = c, t = tipoElegido) }
@@ -260,23 +277,34 @@ object MandosPlus : ControlesPlus {
                 return
             }
             if (EqAvanzado.realceAutoBitrate) bandas.addView(UiCasa.texto(act, "El realce se adapta a la tasa de bits disponible. La curva estima los filtros a 48 kHz."))
+            val selector = LinearLayout(act)
+            for (n in listOf(10, 31)) {
+                selector.addView(etiqueta("$n bandas").apply {
+                    isSelected = eq.nb == n
+                    if (isSelected) setTextColor(acento)
+                    setOnClickListener {
+                        if (eq.nb != n) { eq.usarNb(n, prefs); pintar() }
+                    }
+                }, LinearLayout.LayoutParams(0, px(48), 1f))
+            }
+            bandas.addView(selector)
             val valores = eq.gananciasActuales()
             eq.etiquetasBandas().forEachIndexed { i, hz ->
                 val fila = LinearLayout(act).apply { gravity = Gravity.CENTER_VERTICAL }
-                val db = etiqueta("${valores[i].toInt()} dB")
+                val db = etiqueta("%.1f dB".format(valores[i])).apply { textSize = 13f }
                 fila.addView(etiqueta(hz), px(56), -2)
                 fila.addView(SeekBar(act).apply {
                     contentDescription = "Frecuencia $hz"
-                    max = 24
-                    progress = valores[i].toInt() + 12
+                    max = 48
+                    progress = (valores[i] * 2).toInt() + 24
                     setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                         override fun onStartTrackingTouch(b: SeekBar) { activar.isChecked = true }
                         override fun onStopTrackingTouch(b: SeekBar) {}
                         override fun onProgressChanged(b: SeekBar, v: Int, usuario: Boolean) {
                             if (!usuario) return
-                            eq.ponerBanda(i, (v - 12).toFloat(), prefs)
+                            eq.ponerBanda(i, (v - 24) / 2f, prefs)
                             actualizar()
-                            db.text = "${v - 12} dB"
+                            db.text = "%.1f dB".format((v - 24) / 2f)
                             for (k in 0 until perfiles.childCount)
                                 (perfiles.getChildAt(k).background as GradientDrawable).setColor(getColor(R.color.mar_superficie))
                         }
@@ -287,7 +315,7 @@ object MandosPlus : ControlesPlus {
             }
         }
         pintar()
-        DialogoCasa(act).setTitle("Sonido").setView(raiz).accionesFijas()
+        DialogoCasa(act).setView(raiz).accionesFijas(curva)
             .setPositiveButton("Guardar") { _, _ -> eq.guardar(prefs); eq.guardarAvanzado(prefs) }
             .setNegativeButton("Restablecer") { _, _ ->
                 eq.cambiar(prefs) {

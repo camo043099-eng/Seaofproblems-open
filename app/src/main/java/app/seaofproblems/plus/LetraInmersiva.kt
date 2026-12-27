@@ -51,7 +51,7 @@ internal class LetraInmersiva(
     private var sonido = false
     private var acento = azul
     private val volver = object : OnBackPressedCallback(true) {
-        override fun handleOnBackPressed() = cerrar()
+        override fun handleOnBackPressed() = cerrar(alMenu = true)
     }
     private val columna = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
     private val lista = RecyclerView(act)
@@ -101,7 +101,7 @@ internal class LetraInmersiva(
         setBackgroundColor(fondo)
         addView(columna, LayoutParams(-1, -1))
         val cab = fila().apply { setPadding(dp(4), dp(10), dp(12), dp(10)) }
-        cab.addView(icono(R.drawable.ic_mus_abajo, "Volver a la portada") { cerrar() }, dp(48), dp(48))
+        cab.addView(icono(R.drawable.ic_mus_abajo, "Volver a Música") { cerrar(alMenu = true) }, dp(48), dp(48))
         portada.scaleType = ImageView.ScaleType.CENTER_CROP
         portada.background = pildora().apply { cornerRadius = dp(12).toFloat() }
         portada.clipToOutline = true
@@ -317,12 +317,15 @@ internal class LetraInmersiva(
         volver.remove()
         super.onDetachedFromWindow()
     }
-    private fun cerrar() {
+    private fun cerrar(alMenu: Boolean = false) {
         if (cerrando) return
         cerrando = true
         removeCallbacks(pulso)
         volver.remove()
-        fun retirar() { (parent as? ViewGroup)?.removeView(this) }
+        fun retirar() {
+            (parent as? ViewGroup)?.removeView(this)
+            if (alMenu) act.volverDeLetra()
+        }
         if (reducir) retirar() else animate().alpha(0f).translationY(dp(24).toFloat()).setDuration(180).withEndAction { retirar() }.start()
     }
 

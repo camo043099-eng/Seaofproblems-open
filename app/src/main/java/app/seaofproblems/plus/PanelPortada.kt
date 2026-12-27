@@ -10,6 +10,7 @@ internal class PanelPortada {
     // Referencias de diseño de UMtify (GPL-3.0). Dibujo propio con Canvas y un único arte.
     var estilo = 0
     var avance = 0f
+    private val radios = FloatArray(8)
     private val centros = floatArrayOf(.26f, .74f)
     private val trazo = Paint(Paint.ANTI_ALIAS_FLAG)
     private val borde = Path()
@@ -45,8 +46,9 @@ internal class PanelPortada {
             7 -> {
                 disco(.5f,.45f,.45f,cielo)
                 disco(.5f,.45f,.432f,tinta)
-                borde.addRoundRect(.1f*d,.05f*d,.9f*d,.96f*d,
-                    floatArrayOf(.4f*d,.4f*d,.4f*d,.4f*d,.06f*d,.06f*d,.06f*d,.06f*d),Path.Direction.CW)
+                radios.fill(.4f*d,0,4)
+                radios.fill(.06f*d,4,8)
+                borde.addRoundRect(.1f*d,.05f*d,.9f*d,.96f*d, radios,Path.Direction.CW)
             }
             8 -> {
                 caja(0f,0f,1f,1f,.08f,tinta)
@@ -145,36 +147,109 @@ internal class PanelPortada {
     }
 }
 
+/** Galería propia en Views. Cada miniatura comparte los píxeles de la carátula ya cargada. */
 internal fun editarPanel(act: Activity, vista: PortadaInicio) {
-    val opciones = listOf("Original", "Vinilo con brazo", "Cassette", "Altavoz", "Póster teatral", "Arch Drop", "Synth Vinyl", "Halo Arch", "Carretes")
-    var elegido = vista.panel?.estilo ?: 0
-    val panel = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-    val muestra = PortadaInicio(act, null).apply {
-        scaleType = ImageView.ScaleType.CENTER_CROP
-        panelDeMuestra(elegido)
-        this.panel?.avance = .38f
-        setImageDrawable(vista.drawable?.constantState?.newDrawable(resources)?.mutate() ?: act.getDrawable(R.drawable.logo_ola))
-    }
-    panel.addView(muestra, -1, (220 * act.resources.displayMetrics.density).toInt())
+    val opciones = listOf("Original", "Vinilo con brazo", "Casete", "Altavoz", "Póster teatral", "Arch Drop", "Synth Vinyl", "Halo Arch", "Carretes")
+    val densidad = act.resources.displayMetrics.density
+    fun dp(v: Int) = (v * densidad).toInt()
+    val tinta = act.getColor(R.color.mar_texto)
+    val acento = act.getColor(R.color.mar_acento)
+    val fondo = act.getColor(R.color.mar_elevada)
+    val movimiento = (act as? MainActivity)?.reducirMovimiento() == false
+    val ancho = minOf(dp(246), (act.resources.displayMetrics.widthPixels * .61f).toInt(),
+        (act.resources.displayMetrics.heightPixels * .38f).toInt()).coerceAtLeast(dp(130))
+    val margen = dp(6)
+    val col = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
     val tira = LinearLayout(act)
-    val indicador = TextView(act).apply {
-        gravity = android.view.Gravity.CENTER
-        text = opciones[elegido]
+    val lista = HorizontalScrollView(act).apply {
+        addView(tira)
+        isHorizontalScrollBarEnabled = false
+        clipToPadding = false
+        overScrollMode = android.view.View.OVER_SCROLL_NEVER
+    }
+    val rotulo = TextView(act).apply {
         textSize = 18f
-        setTextColor(act.getColor(R.color.mar_texto))
+        setTypeface(null, Typeface.BOLD)
+        gravity = android.view.Gravity.CENTER
+        setTextColor(tinta)
+        accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
-    panel.addView(indicador)
+    col.addView(lista, -1, -2)
+    col.addView(rotulo, -1, dp(48))
+    val tarjetas = ArrayList<LinearLayout>()
+    var actual = -1
+    val paso = ancho + 2 * margen
+    fun elegir(i: Int) {
+        if (actual == i) return
+        actual = i
+        rotulo.text = opciones[i] + "   ·   " + (i + 1) + " / " + opciones.size
+        tarjetas.forEachIndexed { j, v ->
+            val activo = i == j
+            v.isSelected = activo
+            val escala = if (activo) 1f else .9f
+            v.animate().cancel()
+            if (movimiento && lista.width > 0) v.animate().scaleX(escala).scaleY(escala).setDuration(175).start()
+            else { v.scaleX = escala; v.scaleY = escala }
+            (v.background as android.graphics.drawable.GradientDrawable).setStroke(dp(2), if (activo) acento else Color.TRANSPARENT)
+        }
+    }
+    fun centrar(i: Int) {
+        if (movimiento) lista.smoothScrollTo(i * paso, 0) else lista.scrollTo(i * paso, 0)
+    }
+    val original = vista.drawable?.constantState
     opciones.forEachIndexed { i, nombre ->
-        tira.addView(Button(act).apply {
+        val tarjeta = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER
+            setPadding(dp(10), dp(12), dp(10), dp(10))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(fondo)
+                cornerRadius = dp(22).toFloat()
+            }
+            contentDescription = nombre
+            setOnClickListener { centrar(i) }
+            isFocusable = true
+        }
+        val arte = PortadaInicio(act, null).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            panelDeMuestra(i)
+            panel?.avance = .38f
+            setImageDrawable(original?.newDrawable(resources)?.mutate() ?: act.getDrawable(R.drawable.logo_ola))
+        }
+        tarjeta.addView(arte, ancho - dp(20), ancho - dp(20))
+        tarjeta.addView(TextView(act).apply {
             text = nombre
-            isAllCaps = false
-            setOnClickListener { elegido = i; indicador.text = nombre; muestra.panelDeMuestra(i); muestra.panel?.avance = .38f }
-        })
+            setTextColor(tinta)
+            gravity = android.view.Gravity.CENTER
+            textSize = 14f
+        }, -1, dp(38))
+        tarjetas.add(tarjeta)
+        tira.addView(tarjeta, LinearLayout.LayoutParams(ancho, -2).apply { marginStart = margen; marginEnd = margen })
     }
-    panel.addView(HorizontalScrollView(act).apply { addView(tira) })
-    DialogoCasa(act).setTitle("Diseñar portada").setView(panel)
+    elegir(vista.panel?.estilo ?: 0)
+    lista.addOnLayoutChangeListener { _, izq, _, der, _, oldLeft, _, oldRight, _ ->
+        if (der - izq != oldRight - oldLeft) {
+            val pad = ((der - izq - paso) / 2).coerceAtLeast(0)
+            lista.setPadding(pad, 0, pad, 0)
+            lista.post { lista.scrollTo(actual * paso, 0) }
+        }
+    }
+    var tocando = false
+    val asentar = Runnable { if (!tocando && lista.isAttachedToWindow) centrar(actual) }
+    lista.setOnTouchListener { _, ev ->
+        tocando = ev.actionMasked != android.view.MotionEvent.ACTION_UP && ev.actionMasked != android.view.MotionEvent.ACTION_CANCEL
+        lista.removeCallbacks(asentar)
+        if (!tocando) lista.postDelayed(asentar, 140)
+        false
+    }
+    lista.setOnScrollChangeListener { _, x, _, _, _ ->
+        elegir(((x + paso / 2) / paso).coerceIn(opciones.indices))
+        lista.removeCallbacks(asentar)
+        if (!tocando && x != actual * paso) lista.postDelayed(asentar, 140)
+    }
+    DialogoCasa(act).setTitle("Diseño del reproductor").setView(col)
         .setPositiveButton("Aplicar") { _, _ ->
-            act.getSharedPreferences("panel", 0).edit().putInt("estilo", elegido).apply()
-            vista.panelDeMuestra(elegido)
+            act.getSharedPreferences("panel", 0).edit().putInt("estilo", actual).apply()
+            vista.panelDeMuestra(actual)
         }.setNegativeButton("Cancelar", null).show()
 }

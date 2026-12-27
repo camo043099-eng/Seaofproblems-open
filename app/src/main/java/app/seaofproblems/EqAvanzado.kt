@@ -128,11 +128,27 @@ object EqAvanzado {
         val w0 = 2.0 * PI * f / sr
         val cw = cos(w0); val sw = sin(w0)
         val a = 10.0.pow(gainDb / 40.0)
-        val qq = q.coerceIn(0.2, 18.0)
+        val qq = q.coerceIn(0.1, 18.0)
         val alpha = sw / (2.0 * qq)
         val b0: Double; val b1: Double; val b2: Double
         val a0: Double; val a1: Double; val a2: Double
         when (tipo) {
+            "LP", "HP", "NO" -> {
+                a0 = 1.0 + alpha
+                a1 = -2.0 * cw
+                a2 = 1.0 - alpha
+                b0 = when (tipo) {
+                    "LP" -> (1.0 - cw) / 2.0
+                    "HP" -> (1.0 + cw) / 2.0
+                    else -> 1.0
+                }
+                b1 = when (tipo) {
+                    "LP" -> 1.0 - cw
+                    "HP" -> -(1.0 + cw)
+                    else -> -2.0 * cw
+                }
+                b2 = b0
+            }
             "LSC" -> {
                 val s = 2.0 * sqrt(a) * alpha
                 b0 = a * ((a + 1) - (a - 1) * cw + s)
@@ -191,7 +207,7 @@ object EqAvanzado {
         if (abs(agudoDb) > 0.05) coefs += coefBiquad("HSC", agudoFreq, agudoDb, 0.707, sr)
         if (bassBoost01 > 0.01) coefs += coefBiquad("LSC", 85.0, bassBoost01.coerceIn(0.0, 1.0) * 9.0, 0.85, sr)
         for ((tipo, params, gain) in filtrosExtra) {
-            if (abs(gain) > 0.05 && params.size >= 2) {
+            if (params.size >= 2 && (abs(gain) > 0.05 || tipo == "LP" || tipo == "HP" || tipo == "NO")) {
                 coefs += coefBiquad(tipo, params[0], gain, params[1], sr)
             }
         }
