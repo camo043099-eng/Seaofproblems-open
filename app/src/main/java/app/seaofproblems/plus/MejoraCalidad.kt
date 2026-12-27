@@ -187,9 +187,35 @@ object MejoraCalidad {
                     return@post
                 }
                 if (motor.currentMediaItem?.mediaId != id || id in vetadas) return@post
-                val rep = ReporteMejora(id, FaseMejora.PENDIENTE,
-                    "$diagnostico\nDisponible para la próxima reproducción. La pista actual sigue sin interrupción.", flujo, mimeActual.orEmpty())
+                val actual = motor.currentMediaItem ?: return@post
+                if (actual.mediaMetadata.extras?.getBoolean(EXTRA_MEJORADA, false) == true) return@post
+                val posMs = motor.currentPosition.coerceAtLeast(0L)
+                val seguir = motor.playWhenReady
+                val extras = Bundle(actual.mediaMetadata.extras ?: Bundle()).apply {
+                    putBoolean(EXTRA_MEJORADA, true)
+                    putString(EXTRA_FUENTE, flujo.fuenteNombre)
+                    putString(EXTRA_RESUMEN, flujo.resumen)
+                }
+                val mejorado = actual.buildUpon()
+                    .setUri(flujo.url)
+                    .setMimeType(flujo.mimeType)
+                    .setMediaMetadata(actual.mediaMetadata.buildUpon().setExtras(extras).build())
+                    .build()
+                originales.clear()
+                momentoSwap.clear()
+                originales[id] = actual
+                momentoSwap[id] = SystemClock.elapsedRealtime()
+                val rep = ReporteMejora(
+                    id,
+                    FaseMejora.MEJORADA,
+                    "$diagnostico\nCambio inmediato en ${posMs / 1000} s (sin reiniciar).",
+                    flujo,
+                    mimeActual.orEmpty()
+                )
                 reportes[id] = rep
+                motor.setMediaItem(mejorado, posMs)
+                motor.prepare()
+                motor.playWhenReady = seguir
                 alCambiarEstado?.invoke(rep)
             }
         }
