@@ -29,3 +29,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "Seaofproblems-open"
 include(":app")
+
+include(":guardaPrueba")
