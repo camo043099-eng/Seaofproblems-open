@@ -22,6 +22,10 @@ import java.util.Locale
  * (reproduciendo, descargando o en reposo), nunca títulos ni datos de la cuenta. No cambia nada de lo que hace la app.
  */
 object VigiaCpu {
+    // El total incluye los hilos que terminaron antes de la segunda foto.
+    private var cpuSalida = 0L
+    private var cpuMinuto = 0L
+
     private const val CADA_MS = 60_000L
     private const val MAX_REGISTRO = 30
     private const val UMBRAL_PCT = 1.0          // un minuto se apunta en el registro si pasó del 1 % de un núcleo
@@ -72,7 +76,8 @@ object VigiaCpu {
                 val ahora = SystemClock.elapsedRealtime()
                 val f = foto()
                 val d = delta(fotoMinuto, f)
-                val total = d.sumOf { it.second }
+                val cpuAhora = android.os.Process.getElapsedCpuTime()
+                val total = (cpuAhora - cpuMinuto).coerceAtLeast(0L)
                 val pct = total * 100.0 / maxOf(1L, ahora - minutoEn)
                 val o = JSONObject().put("t", System.currentTimeMillis()).put("min", (ahora - salidaEn) / 60_000L)
                     .put("ms", total).put("pct", Math.round(pct * 10) / 10.0).put("estado", estadoAhora()).put("hilos", json(d))
@@ -85,7 +90,7 @@ object VigiaCpu {
                     e.putString("registro", r.toString())
                 }
                 e.apply()
-                fotoMinuto = f; minutoEn = ahora
+                fotoMinuto = f; minutoEn = ahora; cpuMinuto = cpuAhora
             } catch (_: Throwable) {}
             h.postDelayed(this, CADA_MS)
         }
@@ -100,6 +105,7 @@ object VigiaCpu {
         h.removeCallbacks(revisar)
         try {
             fotoSalida = foto(); fotoMinuto = fotoSalida
+            cpuSalida = android.os.Process.getElapsedCpuTime(); cpuMinuto = cpuSalida
             salidaEn = SystemClock.elapsedRealtime(); minutoEn = salidaEn
             fuera = true
             h.postDelayed(revisar, CADA_MS)
@@ -116,7 +122,7 @@ object VigiaCpu {
             val dur = SystemClock.elapsedRealtime() - salidaEn
             if (dur < CADA_MS) return
             val d = delta(fotoSalida, foto())
-            val total = d.sumOf { it.second }
+            val total = (android.os.Process.getElapsedCpuTime() - cpuSalida).coerceAtLeast(0L)
             val o = JSONObject().put("t", System.currentTimeMillis()).put("min", dur / 60_000L).put("ms", total)
                 .put("pct", Math.round(total * 1000.0 / dur) / 10.0).put("hilos", json(d))
             val p = prefs(ctx)
@@ -141,7 +147,7 @@ object VigiaCpu {
         val p = prefs(ctx)
         val fecha = SimpleDateFormat("d MMM HH:mm", es)
         val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(UiCasa.texto(ctx, "Con la app en segundo plano, una vez por minuto se mide cuánta CPU gastó cada parte de la app. " +
+        col.addView(UiCasa.texto(ctx, "Con la app en segundo plano, se mide la CPU total del proceso cada minuto. El desglose solo incluye hilos presentes al tomar la muestra. " +
             "El porcentaje es de un núcleo (100 % = un núcleo entero todo el minuto). Si el sistema cierra la app, lo último medido queda aquí."))
         val u = try { p.getString("ultimo", null)?.let { JSONObject(it) } } catch (_: Throwable) { null }
         col.addView(UiCasa.titulo(ctx, "Último minuto en segundo plano"))

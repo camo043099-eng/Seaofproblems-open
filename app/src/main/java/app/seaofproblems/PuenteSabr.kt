@@ -134,6 +134,8 @@ internal class PuenteSabr(
             }
         }
         proxima = SystemClock.elapsedRealtime() + sesion.espera
+        if (BuildConfig.DEBUG && sesion.espera > 0)
+            android.util.Log.i("SopPerfil", "esperaServidorMs=${sesion.espera} apertura=${!lista}")
     }
 
     // Un visitante nuevo necesita su propia ficha, configuración y destino.

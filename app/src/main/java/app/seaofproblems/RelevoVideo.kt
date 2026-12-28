@@ -92,9 +92,15 @@ internal class RelevoVideo(val id: String, private val probarMovil: Boolean) {
     private fun movil(ctx: Context, techo: Int?, vigente: () -> Boolean, aviso: (Int) -> Unit): ResultadoRuta? {
         val traza = TrazaSesion()
         try {
+            val inicio = android.os.SystemClock.elapsedRealtime()
+            fun fase(nombre: String) {
+                if (BuildConfig.DEBUG) Log.i("SopPerfil", "$nombre ms=${android.os.SystemClock.elapsedRealtime()-inicio}")
+            }
             val par = PoTokenPropio.parMovil(id, traza, renovar = renovada)
             if (!vigente()) return null
+            fase("sesion")
             val f = FichaDirecta(traza, true) { _, json -> PoTokenPropio.inyectarEnPlayerRequest(json, par) }.ficha(id)
+            fase("ficha")
             if (f.directo || (f.duracion ?: 0) <= 0) return null
             agente = PoTokenPropio.userAgentMweb()
             reserva = f.hls?.let { PoTokenPropio.agregarPotSiFalta(it, par.streamingDataPoToken) }
@@ -121,9 +127,11 @@ internal class RelevoVideo(val id: String, private val probarMovil: Boolean) {
             }
             val origen = "https://m.youtube.com"
             val red = RedSabr(ResolvedorN.transformarUrl(requireNotNull(f.destinoSabr)), requireNotNull(agente), origen, "$origen/", uhd = alta)
+            fase("destino")
             val puente = PuenteSabr(f, pistas, Base64.decode(par.streamingDataPoToken, Base64.URL_SAFE),
                 red, ctx.cacheDir, traza.versionMovil ?: PoTokenPropio.MWEB_CLIENT_VERSION, aviso, vigente)
             val uri = try { puente.manifiesto() } catch (e: Exception) { red.close(); throw e }
+            fase("manifiesto")
             if (BuildConfig.DEBUG) Log.i("SopRelevo", "inicio=" + traza.resumen())
             paso = PasoVideo.MOVIL
             return ResultadoRuta(RutaCliente.VISIONOS_1_02, true, uri, MimeTypes.APPLICATION_MPD)

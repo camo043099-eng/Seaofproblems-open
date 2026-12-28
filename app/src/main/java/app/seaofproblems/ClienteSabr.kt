@@ -49,11 +49,16 @@ internal class RedSabr(
         check(actual.compareAndSet(null,llamada))
         try {
             if(cerrado) throw InterruptedException()
+            val inicio = System.nanoTime()
             llamada.execute().use {
+                val cabecera = System.nanoTime()
                 if(!it.isSuccessful) throw ProtocoloInvalido("http_"+it.code)
                 val cuerpo=it.body ?: throw ProtocoloInvalido("sin_cuerpo")
                 comprobarSabr(cuerpo.contentLength() <= (if (uhd) 80L else 32L)*1024*1024,"respuesta_grande")
                 recibir(cuerpo.byteStream())
+                val fin = System.nanoTime()
+                if (BuildConfig.DEBUG && (rn == 1 || fin - inicio >= 1_000_000_000L)) android.util.Log.i("SopPerfil",
+                    "post=$rn cabeceraMs=${(cabecera - inicio) / 1_000_000} cuerpoMs=${(fin - cabecera) / 1_000_000}")
             }
         } finally { actual.set(null) }
     }

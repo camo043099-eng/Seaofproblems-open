@@ -37,6 +37,8 @@ class TandaVideo {
 
     @Test fun reproducir() {
         val argumentos = InstrumentationRegistry.getArguments().getString("casos") ?: return
+        val perfil = InstrumentationRegistry.getArguments().getString("perfil") == "true"
+        val cargaOpen = InstrumentationRegistry.getArguments().getString("cargaOpen") == "true"
         val casos = argumentos.split(",").take(30)
         val instrumento = InstrumentationRegistry.getInstrumentation()
         val ctx = instrumento.targetContext
@@ -63,9 +65,15 @@ class TandaVideo {
         instrumento.runOnMainSync {
             salida.setOnImageAvailableListener({ it.acquireLatestImage()?.close() }, null)
             player = ExoPlayer.Builder(ctx).apply {
+                if (cargaOpen && !probar) setLoadControl(Http.controlCarga())
                 if (probar) setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder()
                     .setBufferDurationsMs(3000, 6000, 1000, 2000).build())
             }.setMediaSourceFactory(if(probar) DefaultMediaSourceFactory(simulada) else Http.fabricaMedios(ctx)).build()
+            if (perfil) player.addListener(object : Player.Listener {
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    Log.i("SopPerfil", "estado=$playbackState pos=${player.currentPosition} buffer=${player.totalBufferedDuration}")
+                }
+            })
             player.volume = 0f
             player.setVideoSurface(salida.surface)
         }
@@ -77,7 +85,9 @@ class TandaVideo {
                 val inicio = SystemClock.elapsedRealtime()
                 Log.i("SopTanda", "caso=$i techo=$techo")
                 try {
-                    var res = ruta.abrir(ctx, techo, 0, { true }, {})
+                    var res = ruta.abrir(ctx, techo, 0, { true }) { segundos ->
+                        if (perfil) Log.i("SopPerfil", "cuenta=$segundos")
+                    }
                     var pos = 0L
                     var alto = 0
                     var ancho = 0
@@ -143,7 +153,7 @@ class TandaVideo {
                     if (!probar && i == 0 && InstrumentationRegistry.getArguments().getString("pausa") != "no") {
                         instrumento.runOnMainSync { player.pause() }
                         Log.i("SopTanda", "pausa")
-                        Thread.sleep(15000)
+                        Thread.sleep(if (perfil) 45000 else 15000)
                     }
                 } catch (e: Exception) { if (probar) throw e else Log.i("SopTanda", "resultado=$i fallo=${e.javaClass.simpleName}") }
                 finally { instrumento.runOnMainSync { player.stop(); player.clearMediaItems() } }
