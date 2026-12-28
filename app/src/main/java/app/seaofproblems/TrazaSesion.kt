@@ -1,6 +1,8 @@
 package app.seaofproblems
 
 internal class TrazaSesion {
+    var versionMovil:String?=null
+    var evento:String?=null
     var visitante:String?=null
     private val eventos=mutableListOf<String>()
     fun paso(nombre:String) { eventos.add(nombre) }

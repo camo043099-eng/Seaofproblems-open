@@ -77,7 +77,7 @@ object PoTokenPropio : PoTokenProvider {
     }
 
     /** User-agent para el cliente MWEB en `/youtubei/v1/player` y SABR cuando `ENSAYO_MWEB` está activo. */
-    internal fun userAgentMweb(): String = if (BuildConfig.ENSAYO_MWEB) userAgentUnificado() else USER_AGENT_WEB
+    internal fun userAgentMweb(): String = USER_AGENT_MWEB
 
     private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
     private val PROTO_JSON_MEDIA = "application/json+protobuf".toMediaType()
@@ -343,11 +343,33 @@ object PoTokenPropio : PoTokenProvider {
         val acunador = BotGuardWebView.AcunadorBotGuard
         try {
             val token = generarNuevoTokenDesdeCero(requireNotNull(appContext), id, traza)
-            check(token.streamingDataPoToken != token.playerRequestPoToken)
-            return PoTokenResult(token.visitorData, token.playerRequestPoToken, token.streamingDataPoToken)
+            return PoTokenResult(token.visitorData, token.streamingDataPoToken, token.streamingDataPoToken)
         } finally {
             acunador.descartar()
         }
+    }
+
+    // Usar visitante y reto de una sola carga anónima, sin ejecutar el HTML.
+    private fun inicioMovil(traza: TrazaSesion?): Pair<String, RetoBotGuard> {
+        val req = Request.Builder().url("https://www.youtube.com/?app=desktop&persist_app=1")
+            .header("User-Agent", userAgentUnificado()).build()
+        val pagina = Http.cliente.newCall(req).execute().use {
+            check(it.isSuccessful)
+            it.peekBody(4L * 1024 * 1024).string()
+        }
+        fun campo(nombre: String) = Regex(""""$nombre"\s*:\s*"([^"]+)"""").find(pagina)?.groupValues?.get(1)
+        traza?.versionMovil = campo("INNERTUBE_CLIENT_VERSION")?.takeIf { it.matches(Regex("[0-9.]+")) }
+        traza?.evento = campo("EVENT_ID")?.takeIf { it.matches(Regex("[a-zA-Z0-9_=-]+")) }
+        val visitante = requireNotNull(Regex(""""VISITOR_DATA"\s*:\s*"([^"]+)"""").find(pagina))
+            .groupValues[1].replace("%3D", "=", true)
+        val inicio = requireNotNull(Regex("""window\.ytAtN\(\s*\{\s*['"]R['"]\s*:\s*'""").find(pagina))
+        val bruto = pagina.substring(inicio.range.last + 1).substringBefore("'")
+        val json = Regex("""\\x([0-9a-fA-F]{2})""").replace(bruto) {
+            it.groupValues[1].toInt(16).toChar().toString()
+        }.replace("\\/", "/")
+        val reto = JSONObject(json).getJSONObject("bgChallenge")
+        val url = reto.getJSONObject("interpreterUrl").getString("privateDoNotAccessOrElseTrustedResourceUrlWrappedValue")
+        return visitante to RetoBotGuard(url, reto.getString("program"), reto.getString("globalName"))
     }
 
     private fun generarNuevoTokenDesdeCero(
@@ -356,10 +378,14 @@ object PoTokenPropio : PoTokenProvider {
         traza: TrazaSesion?
     ): PoTokenGestor.TokenMinteado {
         val ua = userAgentUnificado()
-        val visitorData = obtenerVisitorData(traza)
+        val (visitorData, reto) = try {
+            inicioMovil(traza).also { traza?.paso("inicio_ok") }
+        } catch (e: Exception) {
+            traza?.paso("inicio_" + e.javaClass.simpleName)
+            val v = obtenerVisitorData(traza)
+            v to obtenerRetoBotGuard(v, traza)
+        }
         traza?.visitante = visitorData
-        traza?.paso("visitante_ok")
-        val reto = obtenerRetoBotGuard(visitorData, traza)
         traza?.paso("webview_mweb")
         val ok = BotGuardWebView.AcunadorBotGuard.preparar(
             context = context,
@@ -367,6 +393,7 @@ object PoTokenPropio : PoTokenProvider {
             program = reto.program,
             globalName = reto.globalName,
             visitorData = visitorData,
+            evento = traza?.evento,
             userAgent = ua
         ) { snapshot ->
             val it = intercambiarGenerateIT(snapshot, traza)
@@ -378,7 +405,7 @@ object PoTokenPropio : PoTokenProvider {
         val par = BotGuardWebView.AcunadorBotGuard.acunar(videoId)
             ?: throw IllegalStateException("Acuñador nuevo devolvió vacío")
         traza?.paso("pot_len_${par.first.length}_${par.second.length}")
-        if (!esLongitudEstandar(par.first) || !esLongitudEstandar(par.second)) {
+        if (par.second.length !in 90..4096) {
             traza?.paso("pot_anomalo")
             throw IllegalStateException("poToken de longitud anómala (${par.first.length}/${par.second.length})")
         }

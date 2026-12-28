@@ -67,17 +67,18 @@ internal class FichaDirecta(private val traza:TrazaSesion,private val mweb:Boole
         require(Regex("[a-zA-Z0-9_-]{11}").matches(id))
         val receta = RecetaSesion.actual.get()
 
-        val ver = if (mweb) PoTokenPropio.MWEB_CLIENT_VERSION
+        val ver = if (mweb) traza.versionMovil ?: PoTokenPropio.MWEB_CLIENT_VERSION
             else receta?.clientVersionVivo?.takeIf { it.isNotBlank() } ?: PoTokenPropio.WEB_CLIENT_VERSION
         val cpn=AtestacionReproduccion.generarCpn()
         val cliente=JSONObject()
             .put("clientName", if (mweb) PoTokenPropio.MWEB_CLIENT_NAME else "WEB")
             .put("clientVersion", ver)
             .put("hl","es").put("gl","CO")
+        if (mweb) cliente.put("userAgent", PoTokenPropio.userAgentMweb()).put("timeZone","UTC").put("utcOffsetMinutes",0)
         val base=JSONObject().put("context",JSONObject().put("client",cliente))
             .put("contentCheckOk",true).put("racyCheckOk",true).put("videoId",id).put("cpn",cpn)
         PoTokenPropio.obtenerSignatureTimestamp()?.let { sts ->
-            base.put("playbackContext",JSONObject().put("contentPlaybackContext",JSONObject().put("signatureTimestamp",sts)))
+            base.put("playbackContext",JSONObject().put("contentPlaybackContext",JSONObject().put("html5Preference","HTML5_PREF_WANTS").put("signatureTimestamp",sts)))
         }
         val json=preparar(id,base.toString())
         val origen = if (mweb) "https://m.youtube.com" else "https://www.youtube.com"

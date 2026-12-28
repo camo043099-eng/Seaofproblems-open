@@ -61,20 +61,21 @@ internal fun pistasMoviles(f: FichaFuente, techo: Int?): List<PistaFuente> {
 
 /** Un par de pistas por sesión. Solo se pide red cuando Media3 consume un segmento. */
 internal class PuenteSabr(
-    private val f: FichaFuente, private val pistas: List<PistaFuente>, private val prueba: ByteArray,
-    private val red: TransporteSabr, private val carpeta: File,
+    private val f: FichaFuente, private val pistas: List<PistaFuente>, private var prueba: ByteArray,
+    private val red: TransporteSabr, private val carpeta: File, private val version: String,
     private var esperando: (Int) -> Unit, private var vigente: () -> Boolean
 ) {
     private val clave = UUID.randomUUID().toString()
     private val init = mutableMapOf<Int, ByteArray>()
     private val partes = linkedMapOf<Pair<Int,Long>, ByteArray>()
     private var proxima = 0L
+    private var ultimoRechazo: Long? = null
     private var sesion = nueva()
     private var lista = false
 
     private fun nueva() = SesionSabr(f.id, pistas.map { FormatoSabr(it.itag,it.modificado,it.etiquetas) },
         Base64.decode(requireNotNull(f.configuracion), Base64.URL_SAFE), prueba, carpeta,
-        PoTokenPropio.MWEB_CLIENT_ID, PoTokenPropio.MWEB_CLIENT_VERSION) { parte, archivo ->
+        PoTokenPropio.MWEB_CLIENT_ID, version) { parte, archivo ->
         EnsayoSabr.verificarMp4(archivo, parte.inicio)
         if (parte.inicio) {
             comprobarSabr(archivo.length() <= 1048576, "indice_grande")
@@ -94,7 +95,24 @@ internal class PuenteSabr(
             if (!lista && resta >= 1000) esperando(((resta + 999) / 1000).toInt())
             Thread.sleep(minOf(resta, 1000))
         }
-        red.post(sesion.peticion(ms)) { sesion.recibir(it) }
+        var intentos = 0
+        while (true) {
+            try {
+                red.post(sesion.peticion(ms)) { sesion.recibir(it) }
+                break
+            } catch (e: ProtocoloInvalido) {
+                // Estado 3 pide otra prueba de contenido. No reiniciar una espera del servidor.
+                if (e.fase != "autorizacion_3" || !lista || sesion.espera > 0 || intentos >= 2 ||
+                    (intentos == 0 && ultimoRechazo?.let { ms - it < 60000 } == true)) throw e
+                if (Thread.currentThread().isInterrupted) throw InterruptedException()
+                ultimoRechazo = ms
+                intentos++
+                val nuevo = PoTokenPropio.parMovil(f.id, TrazaSesion())
+                prueba = Base64.decode(nuevo.streamingDataPoToken, Base64.URL_SAFE)
+                sesion = nueva()
+                android.util.Log.i("SopRelevo", "renovacion_sabr posMs=$ms intento=$intentos")
+            }
+        }
         proxima = SystemClock.elapsedRealtime() + sesion.espera
     }
 

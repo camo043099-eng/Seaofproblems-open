@@ -353,6 +353,7 @@ object BotGuardWebView {
             globalName: String,
             visitorData: String,
             userAgent: String,
+            evento: String? = null,
             intercambiarPorIntegridad: (botguardResponse: String) -> Pair<String, Long>
         ): Boolean = synchronized(cerrojoUso) {
             check(Looper.myLooper() != Looper.getMainLooper()) {
@@ -392,14 +393,14 @@ object BotGuardWebView {
             val host = url.host.orEmpty()
             require(url.scheme == "https" && url.userInfo == null && url.port in listOf(-1, 443) &&
                 (host == "www.google.com" || host == "www.youtube.com" || host.endsWith(".gstatic.com")))
-            val html = construirHtml(interpreterUrl, program, globalName)
+            val html = construirHtml(interpreterUrl, program, globalName, evento)
             return try {
                 mainHandler.post {
                     try {
                         val wv = crearWebViewOculto(context.applicationContext, puente, initErrRef,
                             snapshotLatch, userAgent, aislar = true)
                         webView = wv
-                        wv.loadDataWithBaseURL("https://m.youtube.com", html, "text/html", "UTF-8", null)
+                        wv.loadDataWithBaseURL("https://www.youtube.com/", html, "text/html", "UTF-8", null)
                     } catch (t: Throwable) {
                         initErrRef.compareAndSet(null, "WebView no disponible: ${t.message ?: t.javaClass.simpleName}")
                         snapshotLatch.countDown()
@@ -431,7 +432,9 @@ object BotGuardWebView {
                 listo = true
                 true
             } catch (t: Throwable) {
-                Log.w(TAG, "Acuñador no disponible: ${t.javaClass.simpleName}")
+                val fase = TrazaSesion()
+                if (t is Exception) fase.fallo(t)
+                Log.w(TAG, "Fase: " + fase.resumen())
                 descartarInterno()
                 false
             }
@@ -541,7 +544,7 @@ object BotGuardWebView {
         return wv
     }
 
-    private fun construirHtml(interpreterUrl: String, program: String, globalName: String): String {
+    private fun construirHtml(interpreterUrl: String, program: String, globalName: String, evento: String? = null): String {
         val urlSegura = if (interpreterUrl.startsWith("//")) "https:$interpreterUrl" else interpreterUrl
         val progJson = JSONObject.quote(program)
         val globJson = JSONObject.quote(globalName)
@@ -550,7 +553,8 @@ object BotGuardWebView {
             <html>
             <head><meta charset="utf-8"></head>
             <body>
-            <script src="$urlSegura" onerror="SopBotGuard.onError('No se pudo cargar el script BotGuard')"></script>
+            <script>window.yt = {config_: {EVENT_ID: ${JSONObject.quote(evento.orEmpty())}}};</script>
+            <script src="${android.text.TextUtils.htmlEncode(urlSegura)}" onerror="SopBotGuard.onError('No se pudo cargar el script BotGuard')"></script>
             <script>
             (function() {
               var webPoSignalOutput = [];
@@ -558,7 +562,7 @@ object BotGuardWebView {
               var globalName = $globJson;
 
               function b64ToU8(b64) {
-                var norm = b64.replace(/-/g, '+').replace(/_/g, '/');
+                var norm = b64.replace(/-/g, '+').replace(/_/g, '/').replace(/\./g, '=');
                 while (norm.length % 4 !== 0) norm += '=';
                 var bin = atob(norm);
                 var arr = new Uint8Array(bin.length);
@@ -602,14 +606,8 @@ object BotGuardWebView {
                     SopBotGuard.onError('Minter guardado no disponible');
                     return;
                   }
-                  var visBytes = await minter(utf8ToU8(visitorData));
-                  var visPot = u8ToB64Url(visBytes);
-                  var vidPot = visPot;
-                  if (videoId && videoId.length > 0) {
-                    var vidBytes = await minter(utf8ToU8(videoId));
-                    vidPot = u8ToB64Url(vidBytes);
-                  }
-                  SopBotGuard.onMinted(visPot, vidPot);
+                  var contenido = u8ToB64Url(await minter(utf8ToU8(videoId)));
+                  SopBotGuard.onMinted(contenido, contenido);
                 } catch (e) {
                   SopBotGuard.onError('Fallo al acuñar desde minter guardado: ' + (e && e.message ? e.message : e));
                 }
@@ -653,9 +651,13 @@ object BotGuardWebView {
                     SopBotGuard.onError('BotGuard no inicializó snapshot (' + typeof asyncSnapshotFn + ')');
                     return;
                   }
-                  asyncSnapshotFn(function(resp) {
-                    SopBotGuard.onSnapshot(resp || '');
-                  }, [{}, undefined, webPoSignalOutput, undefined]);
+                  setTimeout(function() {
+                    try {
+                      asyncSnapshotFn(function(resp) {
+                        SopBotGuard.onSnapshot(resp || '');
+                      }, [undefined, undefined, webPoSignalOutput, undefined]);
+                    } catch (_) { SopBotGuard.onError('Error de captura'); }
+                  }, 0);
                 }, true, undefined, function() {}, [[], []]);
               } catch (e) {
                 SopBotGuard.onError('Excepción en VM BotGuard: ' + (e && e.message ? e.message : e));
