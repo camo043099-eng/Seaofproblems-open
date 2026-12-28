@@ -74,3 +74,27 @@ Se inyectó un 403 en la fuente de datos de prueba con Media3 real, sin modifica
 - `aircAruvnKk` recibió el error a los 62,913 s. HLS arrancó desde esa posición, se observó avance en 64,136 s y terminó en 125,823 s con 1080p y 3778 cuadros de la segunda ruta.
 
 En ambos casos transcurrieron unos cinco segundos entre el error y la primera muestra con al menos un segundo de avance. La prueba usa el resolvedor de Open y un ExoPlayer de instrumentación, sin pasar por MainActivity. No verifica continuidad sin pausa, un 403 natural, la recuperación posterior si HLS también falla ni el recorrido de la interfaz.
+
+## Segunda sesión del 28 de diciembre. MWEB y SABR en el POCO
+
+Actualización del diagnóstico anterior. En [PipePipeClient, revisión 994c63d](https://github.com/InfinityLoop1308/PipePipeClient/blob/994c63ddd3596e713557ba0db6caec796c705f24/app/src/main/java/org/schabi/newpipe/youtube/LocalDomPoTokenProvider.kt) la solicitud usa constantes del cliente público. Open lee en memoria la configuración publicada por el cliente web, sin la propiedad privada de la versión anterior. Si cambia el formato del script puede fallar la detección. El cambio inicial permitió que el intercambio devolviera HTTP 200, pero todavía faltaba emitir un token útil.
+
+[La inicialización de PipePipe](https://github.com/InfinityLoop1308/PipePipeClient/blob/994c63ddd3596e713557ba0db6caec796c705f24/app/src/main/java/org/schabi/newpipe/youtube/YoutubePageAttestationBootstrap.kt) reúne el visitante, el reto, el evento y la versión. Open ahora obtiene estos datos de una carga anónima y emite una prueba para el video en un perfil aislado. Solo se probó el vínculo por contenido. [El manejo del estado 3](https://github.com/InfinityLoop1308/PipePipeClient/blob/994c63ddd3596e713557ba0db6caec796c705f24/app/src/main/java/org/schabi/newpipe/youtube/SabrAttestationRetryHandler.java) sirvió de referencia para renovar la prueba y reiniciar el estado del protocolo. En Open se admiten como máximo dos intentos en el punto de rechazo, sin ignorar una espera del servidor. Un rechazo persistente deja disponible el relevo HLS.
+
+### Evolución
+
+- Dos ensayos tempranos en 720p pasaron a HLS alrededor de 62,1 s. Tras unificar contexto y versión, tres de cuatro ensayos llegaron a 125 s solo con SABR (360p, 720p y 1080p). El cuarto pasó a HLS en 62,893 s.
+- Con una renovación permitida, dos de cuatro llegaron a 125 s solo por SABR. Los otros dos pasaron a HLS en 62,090 y 59,881 s. Las distintas tandas ilustran variabilidad y no permiten atribuir una mejora estadística.
+
+### APK instalado de 2641206
+
+SHA-256 `bc34ba80e0b0dd73293622f158def41d9ec305bc93449337392b7324fd828381`. Android 17, actualización en sitio. 354 pruebas JVM sin errores ni omisiones. TandaVideo con audio silenciado, sin saltos y con MOVIL (MWEB + SABR) solicitado explícitamente. Se reporta la altura observada al final. Solo los casos que terminaron en MOVIL acreditan 125 s continuos de esa ruta.
+
+| Video | Altura | Renovaciones SABR | Posición final | Cuadros de la última ruta | Ruta final |
+|---|---:|---:|---:|---:|---|
+| aqz-KE-bpKQ | 720p | 2 | 125,884 s | 7556 | MOVIL |
+| rfscVS0vtbw | 360p | 1 | 125,839 s | 3777 | MOVIL |
+| aircAruvnKk | 1080p | 2 | 125,989 s | 3884 | HLS desde 61,333 s tras estado 3 |
+| 9No-FiEInLA | 1080p | 2 | 125,325 s | 3007 | MOVIL |
+
+Tres de cuatro completaron 125 s por SABR. El cuarto conservó la posición al cambiar a HLS. No se observó HTTP 403 en esta tanda, el estado 3 pertenece al protocolo SABR. En la app se conserva Principal por defecto y Auto para probar MWEB hasta 1080p. No se verificaron controles de la actividad, reproducción prolongada, 4K por SABR ni otros equipos. Sigue pendiente la aprobación de Carlos.
