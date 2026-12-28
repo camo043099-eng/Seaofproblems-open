@@ -61,21 +61,33 @@ class TandaVideo {
         }
         lateinit var player: ExoPlayer
         val uhd = casos.any { it.endsWith(":2160") }
-        val salida = android.media.ImageReader.newInstance(if (uhd) 3840 else 640, if (uhd) 2160 else 360, android.graphics.ImageFormat.PRIVATE, 3)
+        val opciones = InstrumentationRegistry.getArguments()
+        val medirPausa = opciones.getString("medirPausa") == "true"
+        val pantalla = if (opciones.getString("visible") == "true")
+            instrumento.startActivitySync(android.content.Intent(ctx, PantallaTanda::class.java)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) as PantallaTanda else null
+        var ahorro: PausaUhd? = null
+        var cuadro = 0L
+        val salida = if (pantalla != null) null else android.media.ImageReader.newInstance(if (uhd) 3840 else 640, if (uhd) 2160 else 360, android.graphics.ImageFormat.PRIVATE, 3)
         instrumento.runOnMainSync {
-            salida.setOnImageAvailableListener({ it.acquireLatestImage()?.close() }, null)
+            salida?.setOnImageAvailableListener({ it.acquireLatestImage()?.close() }, null)
             player = ExoPlayer.Builder(ctx).apply {
                 if (cargaOpen && !probar) setLoadControl(Http.controlCarga())
                 if (probar) setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder()
                     .setBufferDurationsMs(3000, 6000, 1000, 2000).build())
             }.setMediaSourceFactory(if(probar) DefaultMediaSourceFactory(simulada) else Http.fabricaMedios(ctx)).build()
+            if (medirPausa) ahorro = PausaUhd(player)
             if (perfil) player.addListener(object : Player.Listener {
+                override fun onRenderedFirstFrame() {
+                    cuadro = SystemClock.elapsedRealtime()
+                    Log.i("SopPerfil", "cuadroMs=$cuadro pos=${player.currentPosition}")
+                }
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     Log.i("SopPerfil", "estado=$playbackState pos=${player.currentPosition} buffer=${player.totalBufferedDuration}")
                 }
             })
             player.volume = 0f
-            player.setVideoSurface(salida.surface)
+            if (pantalla != null) pantalla.visor.player = player else player.setVideoSurface(salida!!.surface)
         }
         try {
             for ((i, caso) in casos.withIndex()) {
@@ -83,7 +95,12 @@ class TandaVideo {
                 val techo = caso.substringAfter(":").toInt()
                 val ruta = RelevoVideo(id, probarMovil = !probar)
                 val inicio = SystemClock.elapsedRealtime()
-                Log.i("SopTanda", "caso=$i techo=$techo")
+                val cpu = android.os.Process.getElapsedCpuTime()
+                var suma = 0L
+                var muestras = 0
+                var ocultas = 0
+                var pausado = false
+                Log.i("SopTanda", "caso=$i techo=$techo inicioMs=$inicio")
                 try {
                     var res = ruta.abrir(ctx, techo, 0, { true }) { segundos ->
                         if (perfil) Log.i("SopPerfil", "cuenta=$segundos")
@@ -114,8 +131,31 @@ class TandaVideo {
                         val limite = SystemClock.elapsedRealtime()+180000
                         while (!fin && !error && SystemClock.elapsedRealtime()<limite) {
                             Thread.sleep(1000)
+                            if (perfil && (muestras == 0 || SystemClock.elapsedRealtime()-inicio >= muestras*10000L)) {
+                                suma += android.os.Debug.getPss()
+                                muestras++
+                            }
+                            if (medirPausa && !pausado && pos >= 30000) {
+                                pausado = true
+                                instrumento.runOnMainSync { player.pause() }
+                                repeat(9) { j ->
+                                    Thread.sleep(5000)
+                                    val memoria = android.os.Debug.getPss()
+                                    instrumento.runOnMainSync {
+                                        Log.i("SopPerfil", "pausaS=${5*(j+1)} pssKiB=$memoria pos=${player.currentPosition} video=${player.videoFormat?.height}")
+                                    }
+                                }
+                                val volver = SystemClock.elapsedRealtime()
+                                instrumento.runOnMainSync { player.play() }
+                                Thread.sleep(6000)
+                                instrumento.runOnMainSync {
+                                    Log.i("SopPerfil", "vueltaMs=${cuadro-volver} pos=${player.currentPosition} alto=${player.videoFormat?.height}")
+                                    check(cuadro >= volver && player.currentPosition in (pos+1)..(pos+8000) && player.videoFormat?.height == 2160)
+                                }
+                            }
                             instrumento.runOnMainSync {
                                 pos = player.currentPosition
+                                if (pantalla != null && !pantalla.hasWindowFocus()) ocultas++
                                 if (probar && pos >= 59000 && corte < 0) cortar.set(true)
                                 if (corte > 0 && player.isPlaying && pos >= corte + 1000) {
                                     Log.i("SopTanda", "reanudado=$pos corte=$corte alto=${player.videoFormat?.height}")
@@ -129,9 +169,9 @@ class TandaVideo {
                                     minuto = true
                                     Log.i("SopTanda", "minuto=$i pos=$pos video=${ancho}x$alto cuadros=$cuadros ruta=${ruta.paso}")
                                 }
-                                if (pos >= 125000 || player.playbackState == Player.STATE_ENDED) {
+                                if (pos >= (if (medirPausa) 45000 else 126000) || player.playbackState == Player.STATE_ENDED) {
                                     fin = true
-                                    causa = if (pos >= 125000) "objetivo" else "fin"
+                                    causa = if (pos >= (if (medirPausa) 45000 else 126000)) "objetivo" else "fin"
                                 }
                                 player.playerError?.let {
                                     error = true
@@ -148,18 +188,19 @@ class TandaVideo {
                         if (!error) break
                         res = ruta.siguiente(ctx, techo, 0, caducada, { true }, {}) ?: break
                     }
+                    if (perfil) Log.i("SopPerfil", "caso=$i cpuMs=${android.os.Process.getElapsedCpuTime()-cpu} relojMs=${SystemClock.elapsedRealtime()-inicio} pssKiB=${suma/maxOf(1,muestras)} muestras=$muestras ocultas=$ocultas")
                     Log.i("SopTanda", "resultado=$i pos=$pos ancho=$ancho alto=$alto cuadros=$cuadros causa=${if(res.ok) causa else res.status} ruta=${ruta.paso}")
                     if (probar) check(lanzado.get() && corte == 0L && pos >= 125000 && cuadros > 0 && alto in 1..techo)
-                    if (!probar && i == 0 && InstrumentationRegistry.getArguments().getString("pausa") != "no") {
+                    if (!medirPausa && !probar && i == 0 && InstrumentationRegistry.getArguments().getString("pausa") != "no") {
                         instrumento.runOnMainSync { player.pause() }
                         Log.i("SopTanda", "pausa")
                         Thread.sleep(if (perfil) 45000 else 15000)
                     }
-                } catch (e: Exception) { if (probar) throw e else Log.i("SopTanda", "resultado=$i fallo=${e.javaClass.simpleName}") }
+                } catch (e: Exception) { if (probar || medirPausa) throw e else Log.i("SopTanda", "resultado=$i fallo=${e.javaClass.simpleName}") }
                 finally { instrumento.runOnMainSync { player.stop(); player.clearMediaItems() } }
             }
         } finally {
-            instrumento.runOnMainSync { player.release(); salida.close() }
+            instrumento.runOnMainSync { ahorro?.cerrar(); pantalla?.visor?.player = null; player.release(); salida?.close(); pantalla?.finish() }
 
         }
     }

@@ -22,6 +22,7 @@ import com.google.common.util.concurrent.ListenableFuture
 class ReproductorService : MediaLibraryService() {
 
     private var player: ExoPlayer? = null
+    private var pausaUhd: PausaUhd? = null
     private var mediaSession: MediaLibrarySession? = null
     @Volatile private var esShortActual = false
 
@@ -163,6 +164,7 @@ class ReproductorService : MediaLibraryService() {
             .setSeekForwardIncrementMs(10_000L)
             .build()
         player = exoPlayer
+        pausaUhd = PausaUhd(exoPlayer)
         exoVivo = exoPlayer
         // Como en Onda: si el AudioTrack no acepta audio flotante, se pasa a 16 bits dentro de la sesión (no se guarda)
         var pistaSinOpusId: String? = null
@@ -322,6 +324,8 @@ class ReproductorService : MediaLibraryService() {
         exoVivo = null
         mediaSession?.release()
         mediaSession = null
+        pausaUhd?.cerrar()
+        pausaUhd = null
         player?.release()
         player = null
         super.onDestroy()

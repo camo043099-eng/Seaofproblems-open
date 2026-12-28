@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity android:name=".PantallaTanda" android:exported="false"
+            android:screenOrientation="sensorLandscape" android:excludeFromRecents="true"
+            android:theme="@style/Theme.Seaofproblems" />
+    </application>
+</manifest>
