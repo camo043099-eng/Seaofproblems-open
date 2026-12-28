@@ -136,10 +136,13 @@ object LabRutasClientes {
         PRINCIPAL_VISIONOS("visionos_principal", "Principal"),
         OFF("off", "Base"),
         AUTO("auto", "Auto"),
-        SOLO_VISIONOS_1_02("visionos_1_02", "Solo principal"),
+        SOLO_VISIONOS_1_02("visionos_1_02", "Solo respaldo"),
         SOLO_TV_DASH("tv_dash", "TV 1"),
         SOLO_TV_SABR("tv_sabr", "TV 2"),
         SOLO_ANDROID_VR_DASH("android_vr_dash", "Alternativa");
+
+        // El nombre persistido de Principal se conserva para las instalaciones existentes.
+        fun usaMovil() = this == PRINCIPAL_VISIONOS || this == AUTO
 
         companion object {
             fun desde(raw: String?): ModoLab = values().firstOrNull { it.codigo == raw } ?: PRINCIPAL_VISIONOS
@@ -195,7 +198,9 @@ object LabRutasClientes {
         val httpCode: Int = 0,
         val status: String = "",
         val calidadResumen: String = "",
-        val hlsReserva: String? = null
+        val hlsReserva: String? = null,
+        val alturaElegida: Int? = null,
+        val alturas: List<Int> = emptyList()
     )
 
     /** User-Agent coherente para descargas `googlevideo.com` mientras una ruta de laboratorio está activa. */
@@ -734,28 +739,32 @@ object LabRutasClientes {
                 val videosRes = if (ruta.requireJS) p.videosAdaptativos.map { it.copy(url = runCatching { ResolvedorN.transformarUrl(it.url) }.getOrDefault(it.url)) } else p.videosAdaptativos
                 val audiosRes = if (ruta.requireJS) p.audiosAdaptativos.map { it.copy(url = runCatching { ResolvedorN.transformarUrl(it.url) }.getOrDefault(it.url)) } else p.audiosAdaptativos
 
-                val admisibles = if (!paraTv) videosRes else videosRes.filter { v ->
+                val compatibles = if (!paraTv && ruta == RutaCliente.VISIONOS_1_02) videosRes.filter { v ->
+                    v.height in 1..2160 && TvTecho.admite(ctx, v.codecs, v.width, v.height, v.fps)
+                } else videosRes
+                val admisibles = if (!paraTv) compatibles.filter { alturaTope == null || it.height in 1..alturaTope } else videosRes.filter { v ->
                     PoliticaRutaTv.alturaAdmitida(v.height, alturaTope) &&
                         TvTecho.admite(ctx, v.codecs, v.width, v.height, v.fps)
                 }
+                if (BuildConfig.DEBUG) Log.i("SopVideo", "respaldo pistas=" + videosRes.map { it.itag to it.height })
                 val mpd = construirMpdXml(dur, admisibles, audiosRes, alturaTope)
                 if (mpd != null) {
                     val b64 = android.util.Base64.encodeToString(mpd.first.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
                     val uri = Uri.parse("data:application/dash+xml;base64,$b64")
                     Log.i(TAG, "req ruta=${ruta.name} vid=$videoId http=$code status=OK dur=$dur directos=${p.totalDirectos} cifrados=${p.totalCifrados} sabr=${p.tieneSabr} hls=${p.hlsManifestUrl != null} chosen=${mpd.second} visitor=$visitorEstado sts=${sts != null}")
-                    return ResultadoRuta(ruta, ok = true, uri = uri, mimeType = "application/dash+xml", httpCode = code, status = "OK", calidadResumen = mpd.second, hlsReserva = p.hlsManifestUrl)
+                    return ResultadoRuta(ruta, ok = true, uri = uri, mimeType = "application/dash+xml", httpCode = code, status = "OK", calidadResumen = mpd.second, hlsReserva = p.hlsManifestUrl, alturaElegida = admisibles.maxOf { it.height }, alturas = compatibles.map { it.height }.distinct())
                 }
                 if (paraTv) return ResultadoRuta(ruta, false, motivo = "Sin pistas compatibles con esta pantalla")
                 if (!p.dashMpdUrl.isNullOrBlank()) {
                     Log.i(TAG, "req ruta=${ruta.name} vid=$videoId http=$code status=OK dur=$dur directos=${p.totalDirectos} cifrados=${p.totalCifrados} sabr=${p.tieneSabr} chosen=DASH_URL visitor=$visitorEstado sts=${sts != null}")
                     return ResultadoRuta(ruta, ok = true, uri = Uri.parse(p.dashMpdUrl), mimeType = "application/dash+xml", httpCode = code, status = "OK", calidadResumen = "DASH_URL")
                 }
-                val progBest = p.progresivos.maxByOrNull { it.height }
+                val progBest = p.progresivos.filter { alturaTope == null || it.height in 1..alturaTope }.maxByOrNull { it.height }
                 if (progBest != null) {
                     val urlFinal = if (ruta.requireJS) runCatching { ResolvedorN.transformarUrl(progBest.url) }.getOrDefault(progBest.url) else progBest.url
                     val cal = "PROG ${progBest.codecs.ifBlank { progBest.mimeBase }}@${progBest.height}p"
                     Log.i(TAG, "req ruta=${ruta.name} vid=$videoId http=$code status=OK dur=$dur directos=${p.totalDirectos} cifrados=${p.totalCifrados} sabr=${p.tieneSabr} chosen=$cal visitor=$visitorEstado sts=${sts != null}")
-                    return ResultadoRuta(ruta, ok = true, uri = Uri.parse(urlFinal), mimeType = progBest.mimeBase, httpCode = code, status = "OK", calidadResumen = cal)
+                    return ResultadoRuta(ruta, ok = true, uri = Uri.parse(urlFinal), mimeType = progBest.mimeBase, httpCode = code, status = "OK", calidadResumen = cal, alturaElegida = progBest.height, alturas = listOf(progBest.height))
                 }
                 if (!p.hlsManifestUrl.isNullOrBlank()) {
                     Log.i(TAG, "req ruta=${ruta.name} vid=$videoId http=$code status=OK dur=$dur directos=${p.totalDirectos} cifrados=${p.totalCifrados} sabr=${p.tieneSabr} chosen=HLS visitor=$visitorEstado sts=${sts != null}")

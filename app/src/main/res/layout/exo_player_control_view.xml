@@ -127,6 +127,20 @@
             android:tint="@android:color/white"
             android:visibility="gone" />
 
+        <TextView
+            android:id="@+id/calidad_real_video"
+            android:layout_width="wrap_content"
+            android:layout_height="32dp"
+            android:layout_gravity="center_vertical"
+            android:background="@drawable/fondo_calidad_real"
+            android:gravity="center"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:textColor="@android:color/white"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
         <ImageButton
             android:id="@+id/exo_cc_propio"
             android:layout_width="44dp"

@@ -50,14 +50,14 @@ internal fun tiemposSabr(init: ByteArray): List<Long> {
     throw ProtocoloInvalido("sin_indice")
 }
 
-internal fun pistasMoviles(f: FichaFuente, techo: Int?, admiteUhd: (PistaFuente) -> Boolean = { false }): List<PistaFuente> {
+internal fun pistasMoviles(f: FichaFuente, techo: Int?, admiteCodec: (PistaFuente) -> Boolean = { false }): List<PistaFuente> {
     val pistas = f.pistas.filter { it.adaptativa && it.tasa > 0 }
     val audio = pistas.filter { it.mime.startsWith("audio/mp4") && "mp4a" in it.mime }
         .maxWith(compareBy<PistaFuente> { it.idioma?.substringBefore('.')?.substringBefore('-') == "es" }
             .thenBy { it.tasa })
     val video = pistas.filter { it.mime.startsWith("video/mp4") && it.ancho > 0 &&
-        it.alto in 1..(techo ?: 1080) && ("avc1" in it.mime || (it.alto > 1080 && admiteUhd(it))) }
-        .maxWith(compareBy<PistaFuente> { it.alto }.thenBy { it.tasa })
+        it.alto in 1..(techo ?: 1080) && ("avc1" in it.mime || admiteCodec(it)) }
+        .maxWith(compareBy<PistaFuente> { it.alto }.thenBy { "avc1" in it.mime }.thenBy { it.tasa })
     return listOf(audio, video)
 }
 

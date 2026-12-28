@@ -22,6 +22,7 @@ import com.google.common.util.concurrent.ListenableFuture
 class ReproductorService : MediaLibraryService() {
 
     private var player: ExoPlayer? = null
+    private val muestrasVideo = android.os.Handler(android.os.Looper.getMainLooper())
     private var pausaUhd: PausaUhd? = null
     private var mediaSession: MediaLibrarySession? = null
     @Volatile private var esShortActual = false
@@ -165,6 +166,27 @@ class ReproductorService : MediaLibraryService() {
             .build()
         player = exoPlayer
         pausaUhd = PausaUhd(exoPlayer)
+        if (BuildConfig.DEBUG) exoPlayer.addListener(object : androidx.media3.common.Player.Listener {
+            private fun medir(evento: String) {
+                val f = exoPlayer.videoFormat
+                android.util.Log.i("SopVideo", "$evento pos=${exoPlayer.currentPosition} video=${f?.width}x${f?.height} cuadros=${exoPlayer.videoDecoderCounters?.renderedOutputBufferCount}")
+            }
+            private val muestra = object : Runnable {
+                override fun run() {
+                    if (!exoPlayer.isPlaying || exoPlayer.videoFormat == null) return
+                    medir("avance")
+                    muestrasVideo.postDelayed(this, 10_000L)
+                }
+            }
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                muestrasVideo.removeCallbacks(muestra)
+                if (isPlaying) muestrasVideo.postDelayed(muestra, 10_000L)
+            }
+            override fun onPlaybackStateChanged(playbackState: Int) = medir("estado=$playbackState")
+            override fun onRenderedFirstFrame() = medir("cuadro")
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = medir("play=$playWhenReady")
+            override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) = medir("alto=${videoSize.height}")
+        })
         exoVivo = exoPlayer
         // Como en Onda: si el AudioTrack no acepta audio flotante, se pasa a 16 bits dentro de la sesión (no se guarda)
         var pistaSinOpusId: String? = null
@@ -324,6 +346,7 @@ class ReproductorService : MediaLibraryService() {
         exoVivo = null
         mediaSession?.release()
         mediaSession = null
+        muestrasVideo.removeCallbacksAndMessages(null)
         pausaUhd?.cerrar()
         pausaUhd = null
         player?.release()

@@ -2088,7 +2088,7 @@ class SopPlusActivity : AppCompatActivity() {
         rCard.addView(TextView(this).apply {
             text = "Modo activo: ${modoLab.etiqueta}\n" +
                 "Sesiones anónimas guardadas: $nVisitors\n" +
-                "Auto prueba una conexión experimental. Si tarda en abrir, vuelve a Principal."
+                "Principal y Auto intentan la conexión móvil y usan el respaldo si hace falta."
             textSize = 12.5f
             setTextColor(col(R.color.mar_texto_suave))
             setLineSpacing(dp(2).toFloat(), 1f)

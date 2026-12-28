@@ -9,6 +9,9 @@ import app.seaofproblems.data.OkHttpDownloader
 import app.seaofproblems.LabRutasClientes.ResultadoRuta
 import app.seaofproblems.LabRutasClientes.RutaCliente
 
+internal fun alturasDeVideo(movil: List<Int>, respaldo: List<Int>, real: Int?, limite: Int): List<Int> =
+    (movil + respaldo + listOfNotNull(real)).filter { it in 1..limite }.distinct().sortedDescending()
+
 internal enum class PasoVideo { MOVIL, HLS, PRODUCTOR, RESPALDO }
 
 internal fun siguientesVideo(actual: PasoVideo, hls: Boolean, caducada: Boolean) = buildList {
@@ -26,6 +29,25 @@ internal class RelevoVideo(val id: String, private val probarMovil: Boolean) {
     var paso = PasoVideo.MOVIL
         private set
     private var renovada = false
+    @Volatile var alturasMoviles: List<Int> = emptyList()
+        private set
+    @Volatile var alturasReserva: List<Int>? = null
+        private set
+    private val consultando = java.util.concurrent.atomic.AtomicBoolean()
+
+    fun pedirAlturas() = alturasReserva == null && consultando.compareAndSet(false, true)
+
+    // Solo se consulta al abrir la hoja. No activar la ruta ni cambiar las credenciales del medio.
+    fun completarAlturas(ctx: Context, duracion: Long) {
+        try {
+            val respuesta = LabRutasClientes.respaldoMovil(ctx, id, 2160, duracion)
+            if (respuesta.ok) alturasReserva = respuesta.alturas
+        } catch (_: Exception) {
+            // Se mantienen las calidades ya comprobadas.
+        } finally {
+            consultando.set(false)
+        }
+    }
 
     fun activar() {
         LabRutasClientes.rutaActivaActual = if (paso == PasoVideo.RESPALDO) RutaCliente.VISIONOS_1_02 else null
@@ -66,6 +88,7 @@ internal class RelevoVideo(val id: String, private val probarMovil: Boolean) {
         agente = RutaCliente.VISIONOS_1_02.userAgent
         val res = LabRutasClientes.respaldoMovil(ctx, id, techo, duracion)
         reserva = res.hlsReserva
+        if (res.ok) alturasReserva = res.alturas
         return res
     }
 
@@ -106,25 +129,43 @@ internal class RelevoVideo(val id: String, private val probarMovil: Boolean) {
             reserva = f.hls?.let { PoTokenPropio.agregarPotSiFalta(it, par.streamingDataPoToken) }
             traza.paso("ficha_ok")
             val alta = techo != null && techo > 1080
-            if (alta && BuildConfig.DEBUG) Log.i("SopRelevo", "formatosUHD=" +
-                f.pistas.filter { it.alto > 1080 }.map { it.itag to it.alto })
-            val pistas = pistasMoviles(f, techo) { p ->
+            val ofrecidas = f.pistas.filter { it.adaptativa && it.alto > 0 && it.mime.startsWith("video/") }
+            if (BuildConfig.DEBUG) Log.i("SopVideo", "movil techo=$techo pistas=" +
+                ofrecidas.map { "${it.itag}/${it.alto}/${it.mime.substringBefore(';')}" })
+            val codecs by lazy { android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos }
+            fun admite(p: PistaFuente): Boolean {
                 val mime = when {
                     "av01" in p.mime -> "video/av01"
                     "vp09" in p.mime -> "video/x-vnd.on2.vp9"
-                    else -> return@pistasMoviles false
+                    else -> return false
                 }
-                android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos.any { codec ->
+                return codecs.any { codec ->
                     !codec.isEncoder && android.os.Build.VERSION.SDK_INT >= 29 && codec.isHardwareAccelerated &&
                         mime in codec.supportedTypes && runCatching {
                             codec.getCapabilitiesForType(mime).videoCapabilities?.isSizeSupported(p.ancho, p.alto) == true
                         }.getOrDefault(false)
                 }
             }
-            if (alta && pistas.last().alto <= 1080 && f.pistas.any { it.alto > 1080 }) {
-                reserva = null
-                return null
+            alturasMoviles = ofrecidas.filter {
+                it.alto <= 2160 && it.ancho > 0 && it.tasa > 0 && it.mime.startsWith("video/mp4") &&
+                    ("avc1" in it.mime || admite(it))
+            }.map { it.alto }.distinct()
+            val pistas = pistasMoviles(f, techo, ::admite)
+            val candidata = pistas.last()
+            if (BuildConfig.DEBUG) Log.i("SopVideo", "candidata=${candidata.itag} alto=${candidata.alto}")
+            if (techo != null && candidata.alto < techo && vigente()) {
+                // No sacrificar la mejor pista móvil si la otra fuente ofrece aún menos.
+                val otra = runCatching { LabRutasClientes.respaldoMovil(ctx, id, techo, f.duracion ?: 0L) }.getOrNull()
+                if (otra?.ok == true) alturasReserva = otra.alturas
+                if (otra?.ok == true && (otra.alturaElegida ?: 0) in candidata.alto..techo) {
+                    paso = PasoVideo.RESPALDO
+                    agente = RutaCliente.VISIONOS_1_02.userAgent
+                    reserva = otra.hlsReserva
+                    Log.i("SopVideo", "respaldo por calidad techo=$techo alto=${otra.alturaElegida}")
+                    return otra
+                }
             }
+            if (!vigente()) throw InterruptedException()
             val origen = "https://m.youtube.com"
             val red = RedSabr(ResolvedorN.transformarUrl(requireNotNull(f.destinoSabr)), requireNotNull(agente), origen, "$origen/", uhd = alta)
             fase("destino")

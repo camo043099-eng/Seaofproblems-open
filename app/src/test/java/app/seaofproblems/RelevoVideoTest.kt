@@ -5,6 +5,33 @@ import org.junit.Test
 import java.nio.ByteBuffer
 
 class RelevoVideoTest {
+    @Test fun menuSoloMuestraAlturasOfrecidas() {
+        assertEquals(listOf(1080,720,480,360,144), alturasDeVideo(listOf(720,480,360,144),listOf(1080,720,480),720,2160))
+        assertEquals(listOf(720,360,144), alturasDeVideo(listOf(720,360,144),emptyList(),360,2160))
+        assertEquals(listOf(2160,1080), alturasDeVideo(listOf(4320,2160,1080),emptyList(),2160,2160))
+        assertEquals(listOf(1080,480), alturasDeVideo(listOf(2160,1080),emptyList(),480,1080))
+    }
+
+    @Test fun principalAnteriorYPrimeraInstalacionUsanMovil() {
+        val modo = LabRutasClientes.ModoLab
+        assertTrue(modo.desde(null).usaMovil())
+        assertTrue(modo.desde("visionos_principal").usaMovil())
+        assertTrue(modo.desde("auto").usaMovil())
+        assertFalse(modo.desde("off").usaMovil())
+        assertFalse(modo.desde("visionos_1_02").usaMovil())
+    }
+
+    @Test fun limite480RespetaCompatibilidadYNoSubeA720() {
+        val audio = PistaFuente(140, "audio/mp4; codecs=mp4a", 128000, "es", adaptativa = true)
+        val baja = PistaFuente(134, "video/mp4; codecs=avc1", 200000, null, adaptativa = true, ancho = 640, alto = 360)
+        val exacta = baja.copy(itag = 396, mime = "video/mp4; codecs=av01", ancho = 854, alto = 480)
+        val alta = baja.copy(itag = 136, ancho = 1280, alto = 720)
+        val ficha = FichaFuente("x", "", "", 10, false, listOf(audio, baja, alta, exacta), emptyList(), null, null)
+        assertEquals(exacta, pistasMoviles(ficha, 480) { true }.last())
+        assertEquals(baja, pistasMoviles(ficha, 480) { false }.last())
+        assertEquals(alta, pistasMoviles(ficha, 720) { true }.last())
+    }
+
     @Test fun ordenAlCaducar() {
         assertEquals(listOf(PasoVideo.HLS, PasoVideo.PRODUCTOR, PasoVideo.RESPALDO),
             siguientesVideo(PasoVideo.MOVIL, true, true))
