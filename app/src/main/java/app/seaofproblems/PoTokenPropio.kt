@@ -29,7 +29,13 @@ import org.schabi.newpipe.extractor.services.youtube.PoTokenResult
 object PoTokenPropio : PoTokenProvider {
 
     private const val TAG = "PoTokenPropio"
-    private val REQUEST_KEY: String get() = checkNotNull(System.getProperty("sop.requestKey")?.takeIf { it.isNotBlank() }) { "Solicitud no configurada" }
+    @Volatile private var solicitudWeb: String? = null
+
+    internal fun solicitudPublica(js: String): String? {
+        val bloque = js.substringAfter("html5_web_po_request_key", "").take(200).substringBefore('}')
+        return Regex("""[?]\s*["'][\w-]{20}["']\s*:\s*["']([\w-]{20})["']""")
+            .find(bloque)?.groupValues?.get(1)
+    }
     internal const val WEB_CLIENT_VERSION = "2.20250310.01.00"
     internal const val MIN_LONGITUD_POTOKEN = 90
     internal const val MAX_LONGITUD_POTOKEN = 256
@@ -542,8 +548,8 @@ object PoTokenPropio : PoTokenProvider {
 
     private fun obtenerRetoWaaCreate(traza:TrazaSesion?): RetoBotGuard {
         // 2) Respaldo: google.internal.waa.v1.Waa/Create
-        val claveSolicitud = REQUEST_KEY
         val apiKey = obtenerApiKeyWaa()
+        val claveSolicitud = checkNotNull(solicitudWeb) { "Solicitud no configurada" }
         val req = Request.Builder()
             .url("https://jnn-pa.googleapis.com/\$rpc/google.internal.waa.v1.Waa/Create")
             .header("Content-Type", "application/json+protobuf")
@@ -583,8 +589,8 @@ object PoTokenPropio : PoTokenProvider {
     }
 
     private fun intercambiarGenerateIT(botguardResponse: String,traza:TrazaSesion?): RespuestaIntegridad {
-        val claveSolicitud = REQUEST_KEY
         val apiKey = obtenerApiKeyWaa()
+        val claveSolicitud = checkNotNull(solicitudWeb) { "Solicitud no configurada" }
         val body = JSONArray()
             .put(claveSolicitud)
             .put(botguardResponse)
@@ -650,7 +656,7 @@ object PoTokenPropio : PoTokenProvider {
             "https://www.youtube.com/"
         )
         val regexBaseJs = Regex("""(/s/player/[^"']+base\.js)""")
-        val regexWaaKey = Regex("""\[\s*["']X-Goog-Api-Key["']\s*\]\s*:\s*["'](AIzaSy[A-Za-z0-9_-]{33})["']""")
+        val regexWaaKey = Regex("""\[\s*["']X-Goog-Api-Key["']\s*\]\s*[:=]\s*["'](AIzaSy[A-Za-z0-9_-]{33})["']""")
         val regexSts = Regex("""signatureTimestamp:(\d+)""")
         for (u in paginas) {
             try {
@@ -671,7 +677,9 @@ object PoTokenPropio : PoTokenProvider {
                         val js = respJs.body?.string().orEmpty()
                         regexSts.find(js)?.groupValues?.get(1)?.toIntOrNull()?.let { signatureTimestampCache = it }
                         val key = regexWaaKey.find(js)?.groupValues?.get(1)
-                        if (!key.isNullOrBlank()) {
+                        val solicitud = solicitudPublica(js)
+                        if (!key.isNullOrBlank() && solicitud != null) {
+                            solicitudWeb = solicitud
                             apiKeyWaaCache = key
                             return key
                         }

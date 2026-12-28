@@ -31,8 +31,7 @@ class TandaVideo {
             }
         }
         val ok = runCatching { PoTokenPropio.parMovil(id, traza) }.isSuccess
-        val configurada = !System.getProperty("sop.requestKey").isNullOrBlank()
-        Log.i("SopTanda", "solicitudConfigurada=$configurada token=$ok pasos=${traza.resumen()}")
+        Log.i("SopTanda", "token=$ok pasos=${traza.resumen()}")
         check(ok)
     }
 

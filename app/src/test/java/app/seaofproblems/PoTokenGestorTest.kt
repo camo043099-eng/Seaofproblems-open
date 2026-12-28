@@ -8,6 +8,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PoTokenGestorTest {
+    @org.junit.Test fun seleccionaSolicitudWebSoloDentroDelBloque() {
+        val alternativa = "a".repeat(20)
+        val web = "b".repeat(20)
+        val seleccion = """return b?b:a.dc()?"$alternativa":"$web"}"""
+        val marca = "html5_web_po_request_key"
+        org.junit.Assert.assertEquals(web, PoTokenPropio.solicitudPublica(marca + seleccion))
+        org.junit.Assert.assertNull(PoTokenPropio.solicitudPublica(seleccion))
+        org.junit.Assert.assertNull(PoTokenPropio.solicitudPublica(marca + "}" + seleccion))
+    }
+
 
     @Test
     fun cacheReutilizaTokenVigenteYRenuevaAlExpirar() {

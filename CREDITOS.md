@@ -44,3 +44,7 @@ Integración activa bajo GPL-3.0 desde [UMtify](https://github.com/UjjalMallik/U
 - `MotorExtensiones.kt` adaptado de `ExtensionRuntime.kt` (UMtify / Orpheon, GPL-3.0) sobre Mozilla Rhino 1.8.1 (MPL-2.0)
 
 La [extensión de guardado](guardaPrueba/README.md) toma como referencia los sondeos y la reanudación de UMtify (UjjalMallik y colaboradores, GPL-3.0). El tratamiento de cristal en Views es propio, con [Mystify](https://github.com/Angelydapeely56/Stopify) como referencia visual.
+
+### Reproducción móvil
+
+Se consultó [LocalDomPoTokenProvider de PipePipeClient](https://github.com/InfinityLoop1308/PipePipeClient/blob/994c63ddd3596e713557ba0db6caec796c705f24/app/src/main/java/org/schabi/newpipe/youtube/LocalDomPoTokenProvider.kt) para entender la configuración del intercambio de integridad y la vinculación por sesión o contenido. Open obtiene los parámetros de la configuración pública del cliente en tiempo de ejecución. No se incorporaron constantes de acceso ni código de ese archivo.
