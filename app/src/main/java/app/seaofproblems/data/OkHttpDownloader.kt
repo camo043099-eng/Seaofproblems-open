@@ -164,12 +164,13 @@ class OkHttpDownloader(
     }
 
     /** El reproductor del cliente del estudio para iOS; null si no deja reproducir o falla la red. */
-    private fun reintentarProductor(videoId: String): String? = try {
+    internal fun reintentarProductor(videoId: String): String? = try {
+        require(videoId.matches(Regex("[a-zA-Z0-9_-]{11}")))
         val cuerpo = """{"context":{"client":{"clientName":"IOS_PRODUCER","clientVersion":"$PRODUCTOR_VERSION","deviceMake":"Apple","deviceModel":"iPhone16,2","osName":"iOS","osVersion":"18.6.0.22G86","hl":"$IDIOMA","gl":"CO"}},"videoId":"$videoId","contentCheckOk":true,"racyCheckOk":true}"""
         val req = OkHttpRequest.Builder()
             .url("https://youtubei.googleapis.com/youtubei/v1/player?prettyPrint=false")
             .header("Content-Type", "application/json")
-            .header("User-Agent", "com.google.ios.ytcreator/$PRODUCTOR_VERSION (iPhone16,2; U; CPU iOS 18_6 like Mac OS X)")
+            .header("User-Agent", UA_PRODUCTOR)
             .header("X-Youtube-Client-Name", "92")
             .header("X-Youtube-Client-Version", PRODUCTOR_VERSION)
             .header("Accept-Language", "$IDIOMA,es;q=0.9")
@@ -182,6 +183,7 @@ class OkHttpDownloader(
 
     companion object {
         private const val PRODUCTOR_VERSION = "0.111.1"
+        internal const val UA_PRODUCTOR = "com.google.ios.ytcreator/$PRODUCTOR_VERSION (iPhone16,2; U; CPU iOS 18_6 like Mac OS X)"
         private val ESTADO = Regex(""""playabilityStatus"\s*:\s*\{\s*"status"\s*:\s*"([A-Z_]+)"""")
 
         /** El estado de reproducción de una respuesta del reproductor («OK», «UNPLAYABLE», «LOGIN_REQUIRED»…), o null si no lo trae. */

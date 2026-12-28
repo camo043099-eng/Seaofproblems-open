@@ -691,7 +691,11 @@ class FuenteMixta(private val ctx: Context, private val conCache: DataSource, pr
         if (dataSpec.uri.scheme != SinConexion.ESQUEMA) {
             propia = false
             val esLista = sinCache != null && (dataSpec.uri.path ?: "").endsWith(".m3u8", ignoreCase = true)
-            delegada = if (esLista) sinCache!! else conCache
+            delegada = when {
+                dataSpec.uri.scheme == "sopsabr" -> PuenteSabr.fuente(dataSpec.uri)
+                esLista -> sinCache!!
+                else -> conCache
+            }
             return delegada.open(dataSpec)
         }
         propia = true

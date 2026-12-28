@@ -393,8 +393,26 @@ object BotGuardWebView {
                 mainHandler.post {
                     try {
                         val wv = crearWebViewOculto(context.applicationContext, puente, initErrRef, snapshotLatch, userAgent)
+                        // El intérprete se carga sin compartir las cookies del navegador.
+                        wv.webViewClient = object : WebViewClient() {
+                            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): android.webkit.WebResourceResponse {
+                                val url = request.url
+                                val host = url.host.orEmpty()
+                                if (url.scheme == "https" && (host == "www.google.com" || host == "www.youtube.com" ||
+                                        host.endsWith(".gstatic.com")) && request.method == "GET") {
+                                    try {
+                                        val req = okhttp3.Request.Builder().url(url.toString()).header("User-Agent", userAgent).build()
+                                        app.seaofproblems.data.Http.cliente.newCall(req).execute().use { r ->
+                                            if (r.isSuccessful) return android.webkit.WebResourceResponse(
+                                                "application/javascript", "UTF-8", r.peekBody(2097152).byteStream())
+                                        }
+                                    } catch (_: Exception) { }
+                                }
+                                return android.webkit.WebResourceResponse("text/plain", "UTF-8", null)
+                            }
+                        }
                         webView = wv
-                        wv.loadDataWithBaseURL("https://www.youtube.com", html, "text/html", "UTF-8", null)
+                        wv.loadDataWithBaseURL("https://sop.invalid", html, "text/html", "UTF-8", null)
                     } catch (t: Throwable) {
                         initErrRef.compareAndSet(null, "WebView no disponible: ${t.message ?: t.javaClass.simpleName}")
                         snapshotLatch.countDown()

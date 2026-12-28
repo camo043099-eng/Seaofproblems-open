@@ -2271,7 +2271,15 @@ class MainActivity : AppCompatActivity() {
         else -> "Esta pista no ofrece ningún flujo reproducible: es posible que esté limitada a su aplicación original."
     }
 
-    private var aperturaGen = 0
+    @Volatile private var aperturaGen = 0
+    private var relevoVideo: RelevoVideo? = null
+
+    private fun esperaVideo(gen: Int, segundos: Int) = runOnUiThread {
+        if (gen == aperturaGen && !isDestroyed && !isFinishing) {
+            if (segundos > 0) resultView.text = "Espera $segundos s para reproducir"
+            else if (resultView.text.startsWith("Espera ")) resultView.text = ""
+        }
+    }
     private var directoActualizadoGen = -1
     private var seleccionGen = 0
     private var avisoFuente: com.google.android.material.snackbar.Snackbar? = null
@@ -2822,6 +2830,7 @@ class MainActivity : AppCompatActivity() {
         android.util.Log.d("Reproductor", "ABRIR ${item.titulo}")
         respaldoAudio.nuevaApertura()
         musicaProbadas.clear(); musicaReresuelta = false; videoReresuelto = false
+        relevoVideo = null
         intentosFrescaMusica = 0; intentosFrescaVideo = 0; alturaBajadaSilenciosa = null
         handler.removeCallbacks(watchdogMusica)
         handler.removeCallbacks(watchdogBuffering)
@@ -2989,9 +2998,16 @@ class MainActivity : AppCompatActivity() {
                 if (item.esMusica) android.util.Log.d("Caratulas", "PORTADA ancho=${ladoPortadaPx()}px candidatas=${info.thumbnails.map { "${it.width}x${it.height}" }} elegida=${info.thumbnails.firstOrNull { it.url == portadaMejor }?.let { "${it.width}x${it.height}" }} fila=${item.miniaturaUrl?.let { u -> info.thumbnails.firstOrNull { it.url == u }?.let { "${it.width}x${it.height}" } }}")
                 val itemFinal = if (portadaMejor != null && portadaMejor != item.miniaturaUrl) item.copy(miniaturaUrl = portadaMejor) else item
                 var avisoLabError: String? = null
+                val relevo = idHls?.takeIf {
+                    !esShort(item) && it.matches(Regex("[a-zA-Z0-9_-]{11}")) &&
+                        modoLab in listOf(LabRutasClientes.ModoLab.PRINCIPAL_VISIONOS, LabRutasClientes.ModoLab.AUTO)
+                }?.let { RelevoVideo(it) }
+                var rutaLista = false
                 val mediaItem: MediaItem? = if (modoLab != LabRutasClientes.ModoLab.OFF && idHls != null) {
-                    val resLab = LabRutasClientes.resolverVideo(this@MainActivity, idHls, alturaEfectiva(), info.duration)
+                    val resLab = relevo?.abrir(applicationContext, alturaEfectiva(), info.duration,
+                        { gen == aperturaGen }, { esperaVideo(gen, it) }) ?: LabRutasClientes.resolverVideo(this@MainActivity, idHls, alturaEfectiva(), info.duration)
                     if (resLab.ok && resLab.uri != null) {
+                        rutaLista = true
                         dashPropioEnUso = resLab.mimeType == MimeTypes.APPLICATION_MPD
                         hlsAutoEnUso = false
                         val mdLab = MediaMetadata.Builder()
@@ -3014,7 +3030,7 @@ class MainActivity : AppCompatActivity() {
                         if (modoLab == LabRutasClientes.ModoLab.AUTO || modoLab == LabRutasClientes.ModoLab.PRINCIPAL_VISIONOS) {
                             android.util.Log.i("SopLabRuta", "fallback_base vid=$idHls motivo=${resLab.motivo}")
                             runOnUiThread {
-                                if (gen == aperturaGen) resultView.text = "${resLab.ruta.etiqueta}: ${resLab.motivo} (usando ruta base)"
+                                if (gen == aperturaGen) resultView.text = "Probando otra fuente…"
                             }
                             construirMediaItem(itemFinal, info, progresivosNuevos, alturaEfectiva())
                         } else {
@@ -3060,6 +3076,11 @@ class MainActivity : AppCompatActivity() {
                         descartarReproduccion()
                         resolverAperturaFallida(item, turno, aperturaGen, aviso, IllegalStateException("sin formatos"), true)
                         return@runOnUiThread
+                    }
+                    if (rutaLista && relevo != null) {
+                        relevoVideo = relevo
+                        relevo.activar()
+                        android.util.Log.i("SopRelevo", "inicio=${relevo.paso}")
                     }
                     infoActual = info
                     pedirHlsIos(url)
@@ -14509,6 +14530,54 @@ class MainActivity : AppCompatActivity() {
                 }
                 return
             }
+            val relevo = relevoVideo
+            if (relevo != null && ctl != null && it0 != null && !it0.esMusica &&
+                ctl.currentMediaItem?.mediaId == it0.url && extractVideoId(it0.url) == relevo.id &&
+                (clase == FalloFuente.URL_CADUCADA || relevo.paso == PasoVideo.MOVIL ||
+                    relevo.paso == PasoVideo.HLS || relevo.paso == PasoVideo.PRODUCTOR)) {
+                val gen = aperturaGen
+                val medio = ctl.currentMediaItem ?: return
+                val pos = ctl.currentPosition.coerceAtLeast(0)
+                val techo = hlsFijada?.alto ?: alturaEfectiva()
+                val caducada = clase == FalloFuente.URL_CADUCADA
+                val anterior = relevo.paso
+                handler.removeCallbacks(watchdogBuffering)
+                resultView.text = "Actualizando reproducción…"
+                Thread {
+                    val nuevo = try {
+                        if (caducada) {
+                            PoTokenPropio.alRecibir403(relevo.id)
+                            if (anterior == PasoVideo.RESPALDO) LabRutasClientes.alRecibirError403(
+                                applicationContext, LabRutasClientes.RutaCliente.VISIONOS_1_02, pos, "caducada")
+                        }
+                        relevo.siguiente(applicationContext, techo, inf0?.duration ?: it0.duracionSeg, caducada,
+                            { gen == aperturaGen }, { esperaVideo(gen, it) })
+                    } catch (_: Exception) { null }
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed || aperturaGen != gen || player !== ctl ||
+                            relevoVideo !== relevo || ctl.currentMediaItem != medio) return@runOnUiThread
+                        android.util.Log.i("SopRelevo", "causa=$clase posMs=$pos desde=$anterior hasta=${nuevo?.let { relevo.paso }}")
+                        if (nuevo?.uri == null) {
+                            resultView.text = "No se pudo continuar el video. Inténtalo más tarde."
+                            return@runOnUiThread
+                        }
+                        relevo.activar()
+                        dashActual = nuevo.mimeType == MimeTypes.APPLICATION_MPD
+                        dashPropioEnUso = dashActual
+                        hlsAutoEnUso = !dashActual
+                        audioAplicado = false
+                        val params = ctl.trackSelectionParameters.buildUpon()
+                            .clearOverridesOfType(androidx.media3.common.C.TRACK_TYPE_VIDEO)
+                            .clearOverridesOfType(androidx.media3.common.C.TRACK_TYPE_AUDIO)
+                        if (techo != null) params.setMaxVideoSize(Int.MAX_VALUE, techo)
+                        ctl.trackSelectionParameters = params.build()
+                        ctl.setMediaItem(medio.buildUpon().setUri(nuevo.uri).setMimeType(nuevo.mimeType).build(), pos)
+                        ctl.prepare()
+                        resultView.text = ""
+                    }
+                }.start()
+                return
+            }
             // HTTP 403/410 (URL caducada, p. ej. wv0 HLS o stream tras pausa): pedir dirección fresca primero (máx. 2 intentos acotados)
             // conservando posición, cola, calidad/techo, subtítulos, velocidad y letra; solo si fallan todas las rutas se reporta.
             if (clase == FalloFuente.URL_CADUCADA && ctl != null && (it0 != null || urlActual != null)) {
@@ -16478,6 +16547,11 @@ class MainActivity : AppCompatActivity() {
         val estabaFijado = formatoFijado != null || hlsFijada != null || alturaRecordada > 0 || alturaBajadaSilenciosa != null
         formatoFijado = null; hlsFijada = null   // elegir Automática o una altura deshace el formato fijado
         guardarAltura(altura)
+        if (relevoVideo?.paso == PasoVideo.MOVIL) {
+            relevoVideo = null
+            recargarVideo()
+            return
+        }
         if (estabaFijado && player != null) {
             recargarConManifiesto("Calidad: " + (altura?.let { "${it}p" } ?: "Automática"))   // el manifiesto volvía con un solo formato: se restituye la escalera
             return

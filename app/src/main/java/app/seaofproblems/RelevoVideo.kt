@@ -1,0 +1,120 @@
+package app.seaofproblems
+
+import android.content.Context
+import android.net.Uri
+import android.util.Base64
+import android.util.Log
+import androidx.media3.common.MimeTypes
+import app.seaofproblems.data.OkHttpDownloader
+import app.seaofproblems.LabRutasClientes.ResultadoRuta
+import app.seaofproblems.LabRutasClientes.RutaCliente
+
+internal enum class PasoVideo { MOVIL, HLS, PRODUCTOR, RESPALDO }
+
+internal fun siguientesVideo(actual: PasoVideo, hls: Boolean, caducada: Boolean) = buildList {
+    if (actual == PasoVideo.MOVIL && caducada) add(PasoVideo.MOVIL)
+    if (actual != PasoVideo.HLS && hls) add(PasoVideo.HLS)
+    if (actual != PasoVideo.PRODUCTOR) add(PasoVideo.PRODUCTOR)
+    add(PasoVideo.RESPALDO)
+}
+
+/** Se crea por apertura y se descarta al cambiar de vídeo. Nunca se persisten URLs ni pruebas. */
+internal class RelevoVideo(val id: String) {
+    private val usados = mutableSetOf<PasoVideo>()
+    private var reserva: String? = null
+    private var agente: String? = null
+    var paso = PasoVideo.MOVIL
+        private set
+    private var renovada = false
+
+    fun activar() {
+        LabRutasClientes.rutaActivaActual = if (paso == PasoVideo.RESPALDO) RutaCliente.VISIONOS_1_02 else null
+        LabRutasClientes.uaMediosActual = agente
+    }
+
+    fun abrir(ctx: Context, techo: Int?, duracion: Long, vigente: () -> Boolean, aviso: (Int) -> Unit): ResultadoRuta {
+        require(id.matches(Regex("[a-zA-Z0-9_-]{11}")))
+        if (techo == null || techo <= 1080) {
+            movil(ctx, techo, vigente, aviso)?.let { return it }
+            if (vigente() && reserva != null) return hls()
+        }
+        return respaldo(ctx, techo, duracion)
+    }
+
+    fun siguiente(ctx: Context, techo: Int?, duracion: Long, caducada: Boolean,
+                  vigente: () -> Boolean, aviso: (Int) -> Unit): ResultadoRuta? {
+        for (p in siguientesVideo(paso, reserva != null, caducada && !renovada)) {
+            if (!vigente()) break
+            if (p != PasoVideo.MOVIL && !usados.add(p)) continue
+            val res = when (p) {
+                PasoVideo.MOVIL -> {
+                    renovada = true
+                    movil(ctx, techo, vigente, aviso)
+                }
+                PasoVideo.HLS -> hls()
+                PasoVideo.PRODUCTOR -> productor(techo, duracion)
+                PasoVideo.RESPALDO -> respaldo(ctx, techo, duracion)
+            }
+            if (res?.ok == true) return res
+        }
+        return null
+    }
+
+    private fun respaldo(ctx: Context, techo: Int?, duracion: Long): ResultadoRuta {
+        paso = PasoVideo.RESPALDO
+        agente = RutaCliente.VISIONOS_1_02.userAgent
+        val res = LabRutasClientes.respaldoMovil(ctx, id, techo, duracion)
+        reserva = res.hlsReserva
+        return res
+    }
+
+    private fun hls(): ResultadoRuta {
+        usados.add(PasoVideo.HLS)
+        paso = PasoVideo.HLS
+        return ResultadoRuta(RutaCliente.VISIONOS_1_02, true, Uri.parse(requireNotNull(reserva)), MimeTypes.APPLICATION_M3U8)
+    }
+
+    private fun productor(techo: Int?, duracion: Long): ResultadoRuta? {
+        val texto = OkHttpDownloader().reintentarProductor(id) ?: return null
+        val p = LabRutasClientes.parsearRespuestaPlayer(texto)
+        if (p.status != "OK") return null
+        agente = OkHttpDownloader.UA_PRODUCTOR
+        paso = PasoVideo.PRODUCTOR
+        reserva = p.hlsManifestUrl
+        if (reserva != null) return hls()
+        val mpd = LabRutasClientes.construirMpdXml(p.duracionSeg.takeIf { it > 0 } ?: duracion,
+            p.videosAdaptativos, p.audiosAdaptativos, techo) ?: return null
+        val uri = Uri.parse("data:application/dash+xml;base64," + Base64.encodeToString(mpd.first.toByteArray(), Base64.NO_WRAP))
+        return ResultadoRuta(RutaCliente.VISIONOS_1_02, true, uri, MimeTypes.APPLICATION_MPD)
+    }
+
+    private fun movil(ctx: Context, techo: Int?, vigente: () -> Boolean, aviso: (Int) -> Unit): ResultadoRuta? {
+        val traza = TrazaSesion()
+        try {
+            val par = PoTokenPropio.parMovil(id, traza)
+            if (!vigente()) return null
+            val f = FichaDirecta(traza, true) { _, json -> PoTokenPropio.inyectarEnPlayerRequest(json, par) }.ficha(id)
+            if (f.directo || (f.duracion ?: 0) <= 0) return null
+            agente = PoTokenPropio.userAgentMweb()
+            reserva = f.hls
+            val pistas = pistasMoviles(f, techo)
+            val origen = "https://m.youtube.com"
+            val red = RedSabr(ResolvedorN.transformarUrl(requireNotNull(f.destinoSabr)), requireNotNull(agente), origen, "$origen/")
+            val puente = PuenteSabr(f, pistas, Base64.decode(par.streamingDataPoToken, Base64.URL_SAFE),
+                red, ctx.cacheDir, aviso, vigente)
+            val uri = try { puente.manifiesto() } catch (e: Exception) { red.close(); throw e }
+            paso = PasoVideo.MOVIL
+            return ResultadoRuta(RutaCliente.VISIONOS_1_02, true, uri, MimeTypes.APPLICATION_MPD)
+        } catch (e: Exception) {
+            val fase = (e as? ProtocoloInvalido)?.fase ?: e.javaClass.simpleName
+            traza.fallo(e)
+            if (BuildConfig.DEBUG) Log.i("SopRelevo", "pasos=" + traza.resumen())
+            Log.i("SopRelevo", "movil=$fase")
+            if (fase == "http_403" && !renovada && vigente()) {
+                renovada = true
+                return movil(ctx, techo, vigente, aviso)
+            }
+            return null
+        } finally { aviso(0) }
+    }
+}

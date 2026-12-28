@@ -194,7 +194,8 @@ object LabRutasClientes {
         val motivo: String = "",
         val httpCode: Int = 0,
         val status: String = "",
-        val calidadResumen: String = ""
+        val calidadResumen: String = "",
+        val hlsReserva: String? = null
     )
 
     /** User-Agent coherente para descargas `googlevideo.com` mientras una ruta de laboratorio está activa. */
@@ -679,6 +680,9 @@ object LabRutasClientes {
     internal fun prepararTv(ctx: Context, id: String, tope: Int?, segundos: Long): ResultadoRuta =
         consultarRuta(ctx, RutaCliente.VISIONOS_1_02, id, tope, segundos, null, null, paraTv = true)
 
+    internal fun respaldoMovil(ctx: Context, id: String, tope: Int?, segundos: Long) =
+        consultarRuta(ctx, RutaCliente.VISIONOS_1_02, id, tope, segundos, null, null)
+
     private fun consultarRuta(
         ctx: Context,
         ruta: RutaCliente,
@@ -736,7 +740,7 @@ object LabRutasClientes {
                     val b64 = android.util.Base64.encodeToString(mpd.first.toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
                     val uri = Uri.parse("data:application/dash+xml;base64,$b64")
                     Log.i(TAG, "req ruta=${ruta.name} vid=$videoId http=$code status=OK dur=$dur directos=${p.totalDirectos} cifrados=${p.totalCifrados} sabr=${p.tieneSabr} hls=${p.hlsManifestUrl != null} chosen=${mpd.second} visitor=$visitorEstado sts=${sts != null}")
-                    return ResultadoRuta(ruta, ok = true, uri = uri, mimeType = "application/dash+xml", httpCode = code, status = "OK", calidadResumen = mpd.second)
+                    return ResultadoRuta(ruta, ok = true, uri = uri, mimeType = "application/dash+xml", httpCode = code, status = "OK", calidadResumen = mpd.second, hlsReserva = p.hlsManifestUrl)
                 }
                 if (paraTv) return ResultadoRuta(ruta, false, motivo = "Sin pistas compatibles con esta pantalla")
                 if (!p.dashMpdUrl.isNullOrBlank()) {

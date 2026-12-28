@@ -9,11 +9,11 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 internal data class PistaFuente(val itag:Int, val mime:String, val tasa:Long, val idioma:String?,
-    val modificado:Long=0,val etiquetas:String="",val adaptativa:Boolean=false)
+    val modificado:Long=0,val etiquetas:String="",val adaptativa:Boolean=false,val ancho:Int=0,val alto:Int=0)
 internal class FichaFuente(val id:String, val titulo:String, val autor:String, val duracion:Long?,
     val directo:Boolean, val pistas:List<PistaFuente>, val subtitulos:List<String>,
     val destinoSabr:String?, val configuracion:String?, val cpn:String?=null, val atrUrl:String?=null,
-    val playbackUrl:String?=null)
+    val playbackUrl:String?=null,val hls:String?=null)
 internal fun interface FuentePrincipal {
     fun ficha(id:String):FichaFuente
 }
@@ -38,7 +38,7 @@ internal object Fichas {
                     val mime=f.optString("mimeType")
                     if(itag>0 && mime.isNotBlank()) add(PistaFuente(itag,mime,f.optLong("bitrate"),
                         f.optJSONObject("audioTrack")?.optString("id"),f.optLong("lastModified"),
-                        f.optString("xtags"),k=="adaptiveFormats"))
+                        f.optString("xtags"),k=="adaptiveFormats",f.optInt("width"),f.optInt("height")))
                 }
             }
         }
@@ -54,19 +54,19 @@ internal object Fichas {
             ?.takeIf { it.startsWith("https://") }
         return FichaFuente(id,v.getString("title"),v.optString("author"),v.optString("lengthSeconds").toLongOrNull(),
             v.optBoolean("isLive"),pistas,idiomas,s?.optString("serverAbrStreamingUrl")?.takeIf { it.startsWith("https://") },
-            cfg?.takeIf(String::isNotBlank),cpn,atr,pb)
+            cfg?.takeIf(String::isNotBlank),cpn,atr,pb,s?.optString("hlsManifestUrl")?.takeIf { it.startsWith("https://") })
     }
 }
 
 // Solo lectura. No comparte el cliente de cuenta ni sigue redirecciones.
-internal class FichaDirecta(private val traza:TrazaSesion,private val preparar:(String,String)->String) : FuentePrincipal {
+internal class FichaDirecta(private val traza:TrazaSesion,private val mweb:Boolean=BuildConfig.ENSAYO_MWEB,private val preparar:(String,String)->String) : FuentePrincipal {
     private val http=RecetaSesion.actual.get()?.http ?: OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
         .retryOnConnectionFailure(false).callTimeout(10,TimeUnit.SECONDS).build()
 
     override fun ficha(id:String):FichaFuente {
         require(Regex("[a-zA-Z0-9_-]{11}").matches(id))
         val receta = RecetaSesion.actual.get()
-        val mweb = BuildConfig.ENSAYO_MWEB
+
         val ver = if (mweb) PoTokenPropio.MWEB_CLIENT_VERSION
             else receta?.clientVersionVivo?.takeIf { it.isNotBlank() } ?: PoTokenPropio.WEB_CLIENT_VERSION
         val cpn=AtestacionReproduccion.generarCpn()
@@ -89,7 +89,7 @@ internal class FichaDirecta(private val traza:TrazaSesion,private val preparar:(
             .header("X-YouTube-Client-Version",ver)
             .apply {
                 referer?.let { header("Referer", it) }
-                receta?.visitorDataVivo?.takeIf { it.isNotBlank() }?.let { header("X-Goog-Visitor-Id", it) }
+                (if(mweb) traza.visitante else receta?.visitorDataVivo)?.takeIf { it.isNotBlank() }?.let { header("X-Goog-Visitor-Id", it) }
             }
             .post(json.toRequestBody("application/json".toMediaType())).build()
         for(intento in 0..1) {
@@ -98,6 +98,7 @@ internal class FichaDirecta(private val traza:TrazaSesion,private val preparar:(
                 http.newCall(peticion).execute().use { r ->
                     traza.http(r.code)
                     if(r.code in 500..599) throw IOException("Fuente no disponible temporalmente")
+                    if(mweb && r.code==403) throw ProtocoloInvalido("http_403")
                     if(!r.isSuccessful) throw RechazoFuente()
                     val limite=2L*1024*1024
                     val cuerpo=r.peekBody(limite+1)

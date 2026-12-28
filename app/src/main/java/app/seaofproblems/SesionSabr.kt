@@ -45,6 +45,7 @@ internal class SesionSabr(
     private val enviar=mutableSetOf<Long>()
     private var continuidad:ByteArray?=null
     private var vacias=0
+    private var aplazadas=0
     private var trazo20=false
     private var trazo21=false
     private var trazoMedia=false
@@ -245,7 +246,9 @@ internal class SesionSabr(
                     traza?.paso("reemision_fallida")
                 }
             }
-            vacias=if(avance || reemitido) 0 else vacias+1
+            aplazadas=if(avance || espera==0L) 0 else aplazadas+1
+            comprobarSabr(aplazadas<=8,"espera_agotada")
+            vacias=if(avance || reemitido || espera>0) 0 else vacias+1
             comprobarSabr(vacias<2,"sin_avance")
         } finally { abiertos.values.forEach { runCatching { it.limpiar() } } }
     }

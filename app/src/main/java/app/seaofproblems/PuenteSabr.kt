@@ -1,0 +1,163 @@
+package app.seaofproblems
+
+import android.net.Uri
+import android.os.SystemClock
+import android.util.Base64
+import androidx.media3.datasource.ByteArrayDataSource
+import java.io.File
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.util.UUID
+
+/** El índice ISO-BMFF proporciona tiempos reales, incluso para audio de duración variable. */
+internal fun tiemposSabr(init: ByteArray): List<Long> {
+    val b = ByteBuffer.wrap(init)
+    while (b.remaining() >= 8) {
+        val size = b.int
+        require(size in 8..(b.remaining() + 4))
+        val end = b.position() + size - 4
+        if (b.int == 0x73696478) { // sidx
+            b.limit(end)
+            val version = b.int ushr 24
+            require(version <= 1)
+            b.int // reference_ID
+            val scale = b.int.toLong()
+            require(scale > 0)
+            var time = if (version == 0) b.int.toLong() and 0xffffffffL else b.long
+            if (version == 0) b.int else b.long
+            b.short
+            val count = b.short.toInt() and 65535
+            require(count in 1..20000 && count * 12 <= b.remaining())
+            fun ms(): Long {
+                require(time in 0..Long.MAX_VALUE / 1000)
+                return time * 1000 / scale
+            }
+            return buildList {
+                add(ms())
+                repeat(count) {
+                    require(b.int > 0)
+                    time += b.int.toLong() and 0xffffffffL
+                    b.int
+                    require(ms() > last())
+                    add(ms())
+                }
+            }
+        }
+        b.position(end)
+    }
+    throw ProtocoloInvalido("sin_indice")
+}
+
+internal fun pistasMoviles(f: FichaFuente, techo: Int?): List<PistaFuente> {
+    val pistas = f.pistas.filter { it.adaptativa && it.tasa > 0 }
+    val audio = pistas.filter { it.mime.startsWith("audio/mp4") && "mp4a" in it.mime }
+        .maxWith(compareBy<PistaFuente> { it.idioma?.substringBefore('.')?.substringBefore('-') == "es" }
+            .thenBy { it.tasa })
+    val video = pistas.filter { it.mime.startsWith("video/mp4") && "avc1" in it.mime &&
+        it.ancho > 0 && it.alto in 1..(techo ?: Int.MAX_VALUE) }
+        .maxWith(compareBy<PistaFuente> { it.alto }.thenBy { it.tasa })
+    return listOf(audio, video)
+}
+
+/** Un par de pistas por sesión. Solo se pide red cuando Media3 consume un segmento. */
+internal class PuenteSabr(
+    private val f: FichaFuente, private val pistas: List<PistaFuente>, private val prueba: ByteArray,
+    private val red: TransporteSabr, private val carpeta: File,
+    private var esperando: (Int) -> Unit, private var vigente: () -> Boolean
+) {
+    private val clave = UUID.randomUUID().toString()
+    private val init = mutableMapOf<Int, ByteArray>()
+    private val partes = linkedMapOf<Pair<Int,Long>, ByteArray>()
+    private var proxima = 0L
+    private var sesion = nueva()
+    private var lista = false
+
+    private fun nueva() = SesionSabr(f.id, pistas.map { FormatoSabr(it.itag,it.modificado,it.etiquetas) },
+        Base64.decode(requireNotNull(f.configuracion), Base64.URL_SAFE), prueba, carpeta,
+        PoTokenPropio.MWEB_CLIENT_ID, PoTokenPropio.MWEB_CLIENT_VERSION) { parte, archivo ->
+        EnsayoSabr.verificarMp4(archivo, parte.inicio)
+        if (parte.inicio) {
+            comprobarSabr(archivo.length() <= 1048576, "indice_grande")
+            init[parte.itag] = archivo.readBytes()
+        } else {
+            while (partes.values.sumOf { it.size } + archivo.length() > 16777216L || partes.size >= 32)
+                partes.remove(partes.keys.first())
+            partes[parte.itag to parte.desde] = archivo.readBytes()
+        }
+    }
+
+    private fun pedir(ms: Long) {
+        while (true) {
+            if (!lista && !vigente()) throw InterruptedException()
+            val resta = proxima - SystemClock.elapsedRealtime()
+            if (resta <= 0) break
+            if (!lista && resta >= 1000) esperando(((resta + 999) / 1000).toInt())
+            Thread.sleep(minOf(resta, 1000))
+        }
+        red.post(sesion.peticion(ms)) { sesion.recibir(it) }
+        proxima = SystemClock.elapsedRealtime() + sesion.espera
+    }
+
+    fun manifiesto(): Uri {
+        var rondas = 0
+        while (init.size < 2 || !pistas.all { p -> partes.keys.any { it.first == p.itag } }) {
+            comprobarSabr(++rondas <= 8, "sin_medios")
+            pedir(0)
+        }
+        val xml = buildString {
+            append("""<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT${f.duracion}S" minBufferTime="PT2S"><Period>""")
+            for (p in pistas) {
+                val tiempos = tiemposSabr(init.getValue(p.itag))
+                val codec = p.mime.substringAfter("codecs=\"").substringBefore('"')
+                require(codec.matches(Regex("[a-zA-Z0-9.]+")))
+                val extra = if (p.alto > 0) """width="${p.ancho}" height="${p.alto}"""" else ""
+                val idioma = p.idioma?.substringBefore('.')?.takeIf { it.matches(Regex("[a-zA-Z-]+")) }
+                val lang = idioma?.let { """lang="$it"""" }.orEmpty()
+                append("""<AdaptationSet mimeType="${p.mime.substringBefore(';')}" $lang><Representation id="${p.itag}" bandwidth="${p.tasa}" codecs="$codec" $extra>""")
+                val base = "sopsabr://$clave/${p.itag}/"
+                append("""<SegmentTemplate timescale="1000" initialization="${base}init" media="${base}${'$'}Time${'$'}"><SegmentTimeline>""")
+                for (i in 1 until tiempos.size) append("""<S t="${tiempos[i-1]}" d="${tiempos[i]-tiempos[i-1]}"/>""")
+                append("</SegmentTimeline></SegmentTemplate></Representation></AdaptationSet>")
+            }
+            append("</Period></MPD>")
+        }
+        lista = true
+        esperando = {}
+        vigente = { true }
+        synchronized(activos) {
+            activos[clave] = this
+            if (activos.size > 2) activos.remove(activos.keys.first())?.red?.close()
+        }
+        return Uri.parse("data:application/dash+xml;base64," + Base64.encodeToString(xml.toByteArray(), Base64.NO_WRAP))
+    }
+
+    @Synchronized private fun leer(uri: Uri): ByteArray {
+        val itag = uri.pathSegments.first().toInt()
+        val nombre = uri.lastPathSegment
+        if (nombre == "init") return init.getValue(itag)
+        val ms = requireNotNull(nombre).toLong()
+        fun buscar() = partes.entries.firstOrNull { it.key.first == itag && kotlin.math.abs(it.key.second-ms) <= 5 }?.value
+        buscar()?.let { return it }
+        if (ms < sesion.hasta()-5 || ms > sesion.hasta()+15000) {
+            partes.clear()
+            sesion = nueva()
+        }
+        repeat(8) {
+            pedir(ms)
+            buscar()?.let { return it }
+        }
+        throw ProtocoloInvalido("segmento_ausente")
+    }
+
+    companion object {
+        private val activos = linkedMapOf<String, PuenteSabr>()
+        fun fuente(uri: Uri): ByteArrayDataSource {
+            val puente = synchronized(activos) { activos[uri.host] } ?: throw IOException("Sesión vencida")
+            try {
+                return ByteArrayDataSource(puente.leer(uri))
+            } catch (e: Exception) {
+                throw IOException("Segmento no disponible", e)
+            }
+        }
+    }
+}

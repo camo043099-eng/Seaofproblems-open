@@ -37,6 +37,7 @@ class FalloFuente(mensaje: String, causa: Throwable) : RuntimeException(mensaje)
         /** La clase del fallo, de lo más concreto a lo más general. */
         fun clase(e: Throwable): String {
             val cad = cadena(e)
+            if (cad.any { it is ProtocoloInvalido && it.fase in setOf("http_403", "http_410") }) return URL_CADUCADA
             if (cad.any { it is org.schabi.newpipe.extractor.exceptions.GeographicRestrictionException || it is org.schabi.newpipe.extractor.exceptions.UnsupportedContentInCountryException }) return REGION
             if (cad.any { it is org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException }) return SIN_DATOS
             if (e is PlaybackException) {

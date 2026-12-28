@@ -331,6 +331,19 @@ object PoTokenPropio : PoTokenProvider {
         val ttlSeg: Long
     )
 
+    // El par solo vive durante la apertura. No usa el almacén del extractor.
+    @Synchronized
+    internal fun parMovil(id:String, traza:TrazaSesion):PoTokenResult {
+        val acunador = BotGuardWebView.AcunadorBotGuard
+        try {
+            val token = generarNuevoTokenDesdeCero(requireNotNull(appContext), id, traza)
+            check(token.streamingDataPoToken != token.playerRequestPoToken)
+            return PoTokenResult(token.visitorData, token.playerRequestPoToken, token.streamingDataPoToken)
+        } finally {
+            acunador.descartar()
+        }
+    }
+
     private fun generarNuevoTokenDesdeCero(
         context: Context,
         videoId: String,
