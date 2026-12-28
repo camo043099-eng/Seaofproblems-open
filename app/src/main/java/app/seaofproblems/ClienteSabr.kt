@@ -20,7 +20,8 @@ internal class RedSabr(
     destino:String,
     private val userAgent:String=PoTokenPropio.USER_AGENT_WEB,
     private val origin:String="https://www.youtube.com",
-    private val referer:String="https://www.youtube.com/"
+    private val referer:String="https://www.youtube.com/",
+    private val uhd:Boolean=false
 ):TransporteSabr {
     private val url=destino.toHttpUrl().also {
         require(it.isHttps && it.port==443 && it.host.endsWith(".googlevideo.com") &&
@@ -51,7 +52,7 @@ internal class RedSabr(
             llamada.execute().use {
                 if(!it.isSuccessful) throw ProtocoloInvalido("http_"+it.code)
                 val cuerpo=it.body ?: throw ProtocoloInvalido("sin_cuerpo")
-                comprobarSabr(cuerpo.contentLength()<=33554432L,"tamano")
+                comprobarSabr(cuerpo.contentLength() <= (if (uhd) 80L else 32L)*1024*1024,"respuesta_grande")
                 recibir(cuerpo.byteStream())
             }
         } finally { actual.set(null) }

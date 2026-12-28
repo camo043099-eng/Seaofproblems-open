@@ -3,7 +3,9 @@ package app.seaofproblems
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Base64
-import androidx.media3.datasource.ByteArrayDataSource
+import androidx.media3.datasource.BaseDataSource
+import androidx.media3.datasource.DataSpec
+import java.nio.channels.FileChannel
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -67,23 +69,34 @@ internal class PuenteSabr(
 ) {
     private val clave = UUID.randomUUID().toString()
     private val init = mutableMapOf<Int, ByteArray>()
-    private val partes = linkedMapOf<Pair<Int,Long>, ByteArray>()
+    private val uhd = pistas.any { it.alto > 1080 }
+    private val limite = (if (uhd) 96L else 16L) * 1024 * 1024
+    private val partes = linkedMapOf<Pair<Int,Long>, ByteBuffer>()
     private var proxima = 0L
+    private var destinoPendiente: String? = null
+    private var saltos = 0
     private var ultimoRechazo: Long? = null
     private var sesion = nueva()
     private var lista = false
 
     private fun nueva() = SesionSabr(f.id, pistas.map { FormatoSabr(it.itag,it.modificado,it.etiquetas) },
         Base64.decode(requireNotNull(f.configuracion), Base64.URL_SAFE), prueba, carpeta,
-        PoTokenPropio.MWEB_CLIENT_ID, version) { parte, archivo ->
+        PoTokenPropio.MWEB_CLIENT_ID, version, uhd = uhd, redirigir = { destino ->
+            comprobarSabr(++saltos <= 3, "redirecciones")
+            destinoPendiente = destino
+        }) { parte, archivo ->
         EnsayoSabr.verificarMp4(archivo, parte.inicio)
         if (parte.inicio) {
             comprobarSabr(archivo.length() <= 1048576, "indice_grande")
             init[parte.itag] = archivo.readBytes()
         } else {
-            while (partes.values.sumOf { it.size } + archivo.length() > 16777216L || partes.size >= 32)
+            comprobarSabr(archivo.length() in 1..limite, "segmento_grande")
+            while (partes.values.sumOf { it.capacity().toLong() } + archivo.length() > limite || partes.size >= 32)
                 partes.remove(partes.keys.first())
-            partes[parte.itag to parte.desde] = archivo.readBytes()
+            // El archivo temporal se borra al salir. El mapa sigue siendo legible mientras haya lectores.
+            partes[parte.itag to parte.desde] = if (uhd) archivo.inputStream().use {
+                it.channel.map(FileChannel.MapMode.READ_ONLY, 0, archivo.length())
+            } else ByteBuffer.wrap(archivo.readBytes())
         }
     }
 
@@ -98,7 +111,16 @@ internal class PuenteSabr(
         var intentos = 0
         while (true) {
             try {
+                destinoPendiente = null
                 red.post(sesion.peticion(ms)) { sesion.recibir(it) }
+                destinoPendiente?.let { destino ->
+                    // UMP 43 cambia el servidor. RedSabr exige HTTPS y valida host, puerto y ruta.
+                    val origen = "https://m.youtube.com"
+                    val siguiente = RedSabr(destino, PoTokenPropio.userAgentMweb(), origen, "$origen/", uhd = uhd)
+                    red.close()
+                    red = siguiente
+                    if (BuildConfig.DEBUG) android.util.Log.i("SopRelevo", "cambio_servidor=$saltos")
+                }
                 break
             } catch (e: ProtocoloInvalido) {
                 // Estado 3 pide otra prueba de contenido. No reiniciar una espera del servidor.
@@ -117,7 +139,7 @@ internal class PuenteSabr(
     // Un visitante nuevo necesita su propia ficha, configuración y destino.
     private fun renovarSesion() {
         val traza = TrazaSesion()
-        val par = PoTokenPropio.parMovil(f.id, traza)
+        val par = PoTokenPropio.parMovil(f.id, traza, renovar = true)
         val ficha = FichaDirecta(traza, true) { _, json ->
             PoTokenPropio.inyectarEnPlayerRequest(json, par)
         }.ficha(f.id)
@@ -127,9 +149,10 @@ internal class PuenteSabr(
         }, "pista_cambiada")
         val origen = "https://m.youtube.com"
         val destino = ResolvedorN.transformarUrl(requireNotNull(ficha.destinoSabr))
-        val nuevaRed = RedSabr(destino, PoTokenPropio.userAgentMweb(), origen, "$origen/")
+        val nuevaRed = RedSabr(destino, PoTokenPropio.userAgentMweb(), origen, "$origen/", uhd = uhd)
         red.close()
         red = nuevaRed
+        saltos = 0
         f = ficha
         version = traza.versionMovil ?: PoTokenPropio.MWEB_CLIENT_VERSION
         prueba = Base64.decode(par.streamingDataPoToken, Base64.URL_SAFE)
@@ -169,10 +192,10 @@ internal class PuenteSabr(
         return Uri.parse("data:application/dash+xml;base64," + Base64.encodeToString(xml.toByteArray(), Base64.NO_WRAP))
     }
 
-    @Synchronized private fun leer(uri: Uri): ByteArray {
+    @Synchronized private fun leer(uri: Uri): ByteBuffer {
         val itag = uri.pathSegments.first().toInt()
         val nombre = uri.lastPathSegment
-        if (nombre == "init") return init.getValue(itag)
+        if (nombre == "init") return ByteBuffer.wrap(init.getValue(itag))
         val ms = requireNotNull(nombre).toLong()
         fun buscar() = partes.entries.firstOrNull { it.key.first == itag && kotlin.math.abs(it.key.second-ms) <= 5 }?.value
         buscar()?.let { return it }
@@ -189,13 +212,48 @@ internal class PuenteSabr(
 
     companion object {
         private val activos = linkedMapOf<String, PuenteSabr>()
-        fun fuente(uri: Uri): ByteArrayDataSource {
+        fun fuente(uri: Uri): BaseDataSource {
             val puente = synchronized(activos) { activos[uri.host] } ?: throw IOException("Sesión vencida")
             try {
-                return ByteArrayDataSource(puente.leer(uri))
+                return FuenteSegmento(puente.leer(uri))
             } catch (e: Exception) {
                 throw IOException("Segmento no disponible", e)
             }
+        }
+    }
+}
+
+/** Cada lector tiene cursores independientes, incluso tras un seek o reintento parcial. */
+private class FuenteSegmento(private val segmento: ByteBuffer) : BaseDataSource(false) {
+    private var uri: Uri? = null
+    private val datos = segmento.asReadOnlyBuffer()
+
+    override fun open(dataSpec: DataSpec): Long {
+        transferInitializing(dataSpec)
+        datos.clear()
+        if (dataSpec.position !in 0..datos.limit().toLong()) throw IOException("Rango fuera del segmento")
+        datos.position(dataSpec.position.toInt())
+        if (dataSpec.length in 0 until datos.remaining().toLong())
+            datos.limit(datos.position() + dataSpec.length.toInt())
+        uri = dataSpec.uri
+        transferStarted(dataSpec)
+        return datos.remaining().toLong()
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        if (length == 0) return 0
+        if (!datos.hasRemaining()) return androidx.media3.common.C.RESULT_END_OF_INPUT
+        val n = minOf(length, datos.remaining())
+        datos.get(buffer, offset, n)
+        bytesTransferred(n)
+        return n
+    }
+
+    override fun getUri() = uri
+    override fun close() {
+        if (uri != null) {
+            uri = null
+            transferEnded()
         }
     }
 }

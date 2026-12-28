@@ -29,6 +29,19 @@ class SesionSabrTest {
     private fun par(serie:Long)=segmento(140,serie)+segmento(137,serie)
     private fun SesionSabr.leer(bytes:ByteArray)=recibir(bytes.inputStream())
 
+    @Test fun cambioDeServidorSoloConConsumidor() {
+        val url = "https://test.googlevideo.com/videoplayback"
+        val control = ump(43, mensajeSabr { b(1, url.toByteArray()) })
+        assertThrows(ProtocoloInvalido::class.java) { nueva().leer(control) }
+        var recibido = ""
+        val s = SesionSabr("local", formatos, byteArrayOf(1), byteArrayOf(2), tmp.root,
+            redirigir = { recibido = it }) { _, _ -> fail() }
+        s.leer(control)
+        assertEquals(url, recibido)
+        assertThrows(IllegalArgumentException::class.java) { RedSabr("https://otro.invalid/videoplayback") }
+        assertThrows(IllegalArgumentException::class.java) { RedSabr("http://test.googlevideo.com/videoplayback") }
+    }
+
     @Test fun continuidadEnDosPistasConEsperaYContexto() {
         val s=nueva()
         var ronda=0

@@ -5,7 +5,7 @@ import java.io.IOException
 import java.io.InputStream
 
 /** Enmarcado UMP. El consumidor debe procesar el bloque antes de devolver el control. */
-internal class LectorUmp {
+internal class LectorUmp(private val limite: Long = 32L * 1024 * 1024) {
     private val bloque=ByteArray(16384)
     private fun entero(primero:Int, entrada:InputStream):Long {
         val extra=when {
@@ -36,7 +36,7 @@ internal class LectorUmp {
             if(longitud<0) throw EOFException()
             var falta=entero(longitud,entrada)
             total+=falta
-            if(++partes>8192 || total>32L*1024*1024) throw IOException("Respuesta demasiado grande")
+            if(++partes>8192 || total>limite) throw IOException("Respuesta demasiado grande")
             if(falta==0L) consumir(tipo,bloque,0,true)
             while(falta>0) {
                 if(Thread.currentThread().isInterrupted) throw InterruptedException()

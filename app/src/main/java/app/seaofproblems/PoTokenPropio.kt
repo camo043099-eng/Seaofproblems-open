@@ -337,15 +337,55 @@ object PoTokenPropio : PoTokenProvider {
         val ttlSeg: Long
     )
 
-    // El par solo vive durante la apertura. No usa el almacén del extractor.
+    // Una sesión anónima breve. Siempre se solicita una prueba nueva para cada video.
+    private var versionActiva: String? = null
+    private var visitanteActivo: String? = null
+    private val principal by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+    private val liberarMovil = Runnable {
+        Thread({
+            synchronized(this) {
+                if (android.os.SystemClock.elapsedRealtime() >= liberarDesde) cerrarMovil()
+            }
+        }, "sop-cierre-movil").start()
+    }
+    private var liberarDesde = 0L
+
+    private fun cerrarMovil() {
+        principal.removeCallbacks(liberarMovil)
+        visitanteActivo = null
+        versionActiva = null
+        BotGuardWebView.AcunadorBotGuard.descartar()
+    }
+
     @Synchronized
-    internal fun parMovil(id:String, traza:TrazaSesion):PoTokenResult {
+    internal fun parMovil(id: String, traza: TrazaSesion, renovar: Boolean = false): PoTokenResult {
         val acunador = BotGuardWebView.AcunadorBotGuard
         try {
+            val visitante = acunador.visitorDataActual()
+            if (!renovar && visitante != null && visitante == visitanteActivo &&
+                android.os.SystemClock.elapsedRealtime() < liberarDesde) {
+                val nueva = acunador.acunar(id)?.second
+                if (nueva != null && nueva.length in 90..4096) {
+                    traza.visitante = visitante
+                    traza.versionMovil = versionActiva
+                    traza.paso("sesion_vigente")
+                    return PoTokenResult(visitante, nueva, nueva)
+                }
+            }
+            cerrarMovil()
             val token = generarNuevoTokenDesdeCero(requireNotNull(appContext), id, traza)
+            visitanteActivo = token.visitorData
+            versionActiva = traza.versionMovil
             return PoTokenResult(token.visitorData, token.streamingDataPoToken, token.streamingDataPoToken)
+        } catch (e: Exception) {
+            cerrarMovil()
+            throw e
         } finally {
-            acunador.descartar()
+            if (visitanteActivo != null) {
+                liberarDesde = android.os.SystemClock.elapsedRealtime() + 300000
+                principal.removeCallbacks(liberarMovil)
+                principal.postDelayed(liberarMovil, 300000)
+            }
         }
     }
 

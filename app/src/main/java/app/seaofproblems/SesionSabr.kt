@@ -31,6 +31,8 @@ internal class SesionSabr(
     private val visionOs:Boolean=false,
     private val traza:TrazaSesion?=null,
     private val alPendienteAtestacion:(()->ByteArray?)?=null,
+    private val uhd:Boolean=false,
+    private val redirigir: ((String) -> Unit)? = null,
     private val salida:ConsumidorSabr
 ) {
     private class Pista(val formato:FormatoSabr) {
@@ -52,7 +54,9 @@ internal class SesionSabr(
     private var atestacionPendiente=false
     private var reemisiones=0
     private val maxReemisiones=3
-    private val lector=LectorUmp()
+    private val maxParte = (if (uhd) 40L else 16L)*1024*1024
+    private val maxMedios = (if (uhd) 72L else 24L)*1024*1024
+    private val lector=LectorUmp(maxMedios + 8L*1024*1024)
     var espera=0L
         private set
     init {
@@ -153,7 +157,7 @@ internal class SesionSabr(
         val duracion=c.n(12)
         val desde=c.n(11)
         val serie=c.n(9)
-        comprobarSabr(c.n(14) in 0L..16777216L && serie>=0 && desde>=0 && desde<=Long.MAX_VALUE-86400000L,"tamano")
+        comprobarSabr(c.n(14) in 0L..maxParte && serie>=0 && desde>=0 && desde<=Long.MAX_VALUE-86400000L,"tamano")
         if(!inicio) comprobarSabr(p.lista && duracion in 1L..86400000L,"tiempo")
         return Pendiente(ParteSabr(itag,inicio,serie,desde,duracion),c.n(14))
     }
@@ -197,11 +201,11 @@ internal class SesionSabr(
                         val a=actual ?: abiertos[bytes[0].toInt() and 255] ?: throw ProtocoloInvalido("sin_cabecera")
                         total+=n-prefijo
                         a.escritos+=n-prefijo
-                        comprobarSabr(total<=24L*1024*1024 && a.escritos<=16777216,"limite_disco")
+                        comprobarSabr(total<=maxMedios && a.escritos<=maxParte,"limite_disco")
                         a.out.write(bytes,prefijo,n-prefijo)
                         actual=if(fin) null else a
                     }
-                    20L,22L,35L,57L,58L,59L -> {
+                    20L,22L,35L,43L,57L,58L,59L -> {
                         comprobarSabr(control.size()+n<=65536,"control")
                         control.write(bytes,0,n)
                         if(fin) {
@@ -214,6 +218,13 @@ internal class SesionSabr(
                                     val clave=c.n(1)
                                     comprobarSabr(clave in 0..255 && clave.toInt() !in abiertos && abiertos.size<4,"cabecera")
                                     abiertos[clave.toInt()]=iniciar(c)
+                                }
+                                43L -> {
+                                    val destino = CamposSabr(datos).b(1)?.decodeToString()
+                                    if (destino.isNullOrBlank() || destino.length > 16384 || redirigir == null)
+                                        throw ProtocoloInvalido("control_43")
+                                    redirigir.invoke(destino)
+                                    avance = true
                                 }
                                 22L -> {
                                     comprobarSabr(datos.size==1,"cierre")
@@ -229,7 +240,7 @@ internal class SesionSabr(
                             }
                         }
                     }
-                    43L,44L,45L,46L -> { traza?.paso("ump_"+tipo); throw ProtocoloInvalido("control_$tipo") }
+                    44L,45L,46L -> { traza?.paso("ump_"+tipo); throw ProtocoloInvalido("control_$tipo") }
                     else -> if(fin) traza?.paso("ump_"+tipo)
                 }
             }
