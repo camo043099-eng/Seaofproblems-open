@@ -83,6 +83,20 @@ class SesionSabrTest {
             assertEquals(ms,CamposSabr(p.b(1)!!).n(28))
         }
     }
+    @Test fun recargaEn22872SinMezclarIntervalosDelInicio() {
+        val anterior = nueva()
+        anterior.leer(inicial() + par(0))
+        val fallo = assertThrows(ProtocoloInvalido::class.java) { anterior.leer(par(4)) }
+        assertEquals("discontinuidad", fallo.fase)
+        val actual = nueva()
+        val solicitud = CamposSabr(actual.peticion(22872L))
+        assertNull(solicitud.b(3))
+        assertEquals(22872L, solicitud.n(4))
+        actual.leer(inicial() + par(4) + par(5))
+        assertEquals(30000L, actual.hasta())
+        assertTrue(tmp.root.list()!!.isEmpty())
+    }
+
     @Test fun noDuplica() {
         val s=nueva()
         s.leer(inicial()+par(0)+par(0))

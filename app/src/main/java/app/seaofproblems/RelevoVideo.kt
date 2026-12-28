@@ -54,10 +54,10 @@ internal class RelevoVideo(val id: String, private val probarMovil: Boolean) {
         LabRutasClientes.uaMediosActual = agente
     }
 
-    fun abrir(ctx: Context, techo: Int?, duracion: Long, vigente: () -> Boolean, aviso: (Int) -> Unit): ResultadoRuta {
+    fun abrir(ctx: Context, techo: Int?, duracion: Long, vigente: () -> Boolean, aviso: (Int) -> Unit, posicionMs: Long = 0L): ResultadoRuta {
         require(id.matches(Regex("[a-zA-Z0-9_-]{11}")))
         if (probarMovil) {
-            movil(ctx, techo, vigente, aviso)?.let { return it }
+            movil(ctx, techo, vigente, aviso, posicionMs)?.let { return it }
             if (vigente() && reserva != null) return hls()
         }
         if (!vigente()) throw InterruptedException()
@@ -112,7 +112,7 @@ internal class RelevoVideo(val id: String, private val probarMovil: Boolean) {
         return ResultadoRuta(RutaCliente.VISIONOS_1_02, true, uri, MimeTypes.APPLICATION_MPD)
     }
 
-    private fun movil(ctx: Context, techo: Int?, vigente: () -> Boolean, aviso: (Int) -> Unit): ResultadoRuta? {
+    private fun movil(ctx: Context, techo: Int?, vigente: () -> Boolean, aviso: (Int) -> Unit, posicionMs: Long = 0L): ResultadoRuta? {
         val traza = TrazaSesion()
         try {
             val inicio = android.os.SystemClock.elapsedRealtime()
@@ -171,7 +171,7 @@ internal class RelevoVideo(val id: String, private val probarMovil: Boolean) {
             fase("destino")
             val puente = PuenteSabr(f, pistas, Base64.decode(par.streamingDataPoToken, Base64.URL_SAFE),
                 red, ctx.cacheDir, traza.versionMovil ?: PoTokenPropio.MWEB_CLIENT_VERSION, aviso, vigente)
-            val uri = try { puente.manifiesto() } catch (e: Exception) { red.close(); throw e }
+            val uri = try { puente.manifiesto(posicionMs) } catch (e: Exception) { red.close(); throw e }
             fase("manifiesto")
             if (BuildConfig.DEBUG) Log.i("SopRelevo", "inicio=" + traza.resumen())
             paso = PasoVideo.MOVIL
@@ -183,7 +183,7 @@ internal class RelevoVideo(val id: String, private val probarMovil: Boolean) {
             Log.i("SopRelevo", "movil=$fase")
             if (fase in setOf("http_403", "http_410") && reserva == null && !renovada && vigente()) {
                 renovada = true
-                return movil(ctx, techo, vigente, aviso)
+                return movil(ctx, techo, vigente, aviso, posicionMs)
             }
             return null
         } finally { aviso(0) }

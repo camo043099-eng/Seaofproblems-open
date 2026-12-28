@@ -3016,7 +3016,14 @@ class MainActivity : AppCompatActivity() {
                     Uri.parse(url).host in setOf("www.youtube.com","youtube.com","music.youtube.com","youtu.be"))
                     extractVideoId(url)?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{11}")) } else null
                 val ensayo = idPrueba?.let { EnsayoPropio.abrir(externalCacheDir,"ficha") }
-                fun estable() = obtenerInfo(url, fase = null)
+                fun estable() = try {
+                    obtenerInfo(url, fase = null)
+                } catch (e: Exception) {
+                    if (BuildConfig.DEBUG && !item.esMusica) android.util.Log.i("SopVideo",
+                        "fallo gen=$gen etapa=info causas=" + generateSequence<Throwable>(e) { it.cause }
+                            .take(5).joinToString("/") { it.javaClass.simpleName })
+                    throw e
+                }
                 var info = ensayo?.resolver(requireNotNull(idPrueba),url,item.esMusica,alturaEfectiva(),::estable) ?: estable()
                 if (BuildConfig.ENSAYO_FICHA && idHls != null && gen == aperturaGen)
                     EnsayoFicha.observar(idHls, externalCacheDir)
@@ -3190,6 +3197,8 @@ class MainActivity : AppCompatActivity() {
                     aplicarRelacionadosSiToca()
                 }
             } catch (error: Exception) {
+                if (BuildConfig.DEBUG && !item.esMusica) android.util.Log.i("SopVideo",
+                    "fallo gen=$gen etapa=apertura tipo=" + error.javaClass.simpleName)
                 val guardada = if (item.esMusica) SinConexion.buscar(this, perfilActivo.id, url) else null
                 if (guardada != null) {
                     runOnUiThread {
@@ -13781,7 +13790,7 @@ class MainActivity : AppCompatActivity() {
         if (!true || esTv) handler.post(tickPalabra)
     }
 
-    private fun recargarVideo(alFallar: (() -> Unit)? = null) {
+    private fun recargarVideo(alturaManual: Int? = null, alFallar: (() -> Unit)? = null) {
         if (EnsayoOficial.activo()) {
             resultView.text = "Actualizando reproducción…"
             EnsayoOficial.recargar()
@@ -13798,7 +13807,7 @@ class MainActivity : AppCompatActivity() {
         val genSnap = aperturaGen
         val turno = ++turnoRecarga
         esperaVideo(genSnap, 0)
-        val techo = alturaEfectiva()
+        val techo = alturaManual?.let { CelRendimiento.limitarAltura(rendimientoActivo(), it) } ?: alturaEfectiva()
         val pos = c.currentPosition.coerceAtLeast(0L)
         val jugando = c.playWhenReady
         val velSnap = velocidadActual
@@ -13824,7 +13833,7 @@ class MainActivity : AppCompatActivity() {
                 val resLabReload = if (modoLab != LabRutasClientes.ModoLab.OFF && idHls != null) {
                     relevoNuevo?.abrir(applicationContext, techo, info.duration,
                         { genSnap == aperturaGen && turno == turnoRecarga },
-                        { if (turno == turnoRecarga) esperaVideo(genSnap, it) })
+                        { if (turno == turnoRecarga) esperaVideo(genSnap, it) }, posicionMs = pos)
                         ?: LabRutasClientes.resolverVideo(this@MainActivity, idHls, techo, info.duration)
                 } else null
                 @Suppress("DEPRECATION")
@@ -16629,11 +16638,16 @@ class MainActivity : AppCompatActivity() {
         val item = itemActual
         val info = infoActual
         if (item == null || info == null || urlActual == null) return
+        if (!esTv && relevoVideo != null) {
+            val real = alturaSonando()
+            if (BuildConfig.DEBUG) android.util.Log.i("SopVideo", "seleccion manual=$altura real=$real")
+            if (altura != null && altura == real) return
+        }
         val estabaFijado = formatoFijado != null || hlsFijada != null || alturaRecordada > 0 || alturaBajadaSilenciosa != null
         formatoFijado = null; hlsFijada = null   // elegir Automática o una altura deshace el formato fijado
         guardarAltura(altura)
         if (!esTv && relevoVideo != null) {
-            recargarVideo()
+            recargarVideo(alturaManual = altura)
             return
         }
         if (estabaFijado && player != null) {

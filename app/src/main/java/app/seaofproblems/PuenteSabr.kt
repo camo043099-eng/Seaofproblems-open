@@ -108,6 +108,7 @@ internal class PuenteSabr(
             if (!lista && resta >= 1000) esperando(((resta + 999) / 1000).toInt())
             Thread.sleep(minOf(resta, 1000))
         }
+        var realineada = false
         var intentos = 0
         while (true) {
             try {
@@ -123,6 +124,14 @@ internal class PuenteSabr(
                 }
                 break
             } catch (e: ProtocoloInvalido) {
+                if (e.fase == "discontinuidad" && !realineada && ms > 0 && sesion.espera == 0L) {
+                    // Descartar la respuesta incompleta y solicitar una vez desde el segmento requerido.
+                    realineada = true
+                    partes.clear()
+                    sesion = nueva()
+                    if (BuildConfig.DEBUG) android.util.Log.i("SopRelevo", "realinear posMs=$ms")
+                    continue
+                }
                 // Estado 3 pide otra prueba de contenido. No reiniciar una espera del servidor.
                 if (e.fase != "autorizacion_3" || !lista || sesion.espera > 0 || intentos >= 2 ||
                     (intentos == 0 && ultimoRechazo?.let { ms - it < 60000 } == true)) throw e
@@ -161,11 +170,12 @@ internal class PuenteSabr(
         sesion = nueva()
     }
 
-    fun manifiesto(): Uri {
+    fun manifiesto(posicionMs: Long = 0L): Uri {
         var rondas = 0
         while (init.size < 2 || !pistas.all { p -> partes.keys.any { it.first == p.itag } }) {
             comprobarSabr(++rondas <= 8, "sin_medios")
-            pedir(0)
+            // Al cambiar de calidad, no anunciar intervalos del inicio como contiguos al punto actual.
+            pedir(posicionMs)
         }
         val xml = buildString {
             append("""<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT${f.duracion}S" minBufferTime="PT2S"><Period>""")
