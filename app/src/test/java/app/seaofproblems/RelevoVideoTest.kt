@@ -30,6 +30,16 @@ class RelevoVideoTest {
         assertEquals(listOf(a,v), pistasMoviles(f,360))
     }
 
+    @Test fun uhdRequiereTechoYDecodificador() {
+        val a = PistaFuente(140,"audio/mp4; codecs=mp4a",120000,"es",adaptativa=true)
+        val hd = PistaFuente(137,"video/mp4; codecs=avc1",500000,null,adaptativa=true,ancho=1920,alto=1080)
+        val uhd = hd.copy(itag=401,mime="video/mp4; codecs=av01",ancho=3840,alto=2160)
+        val f = FichaFuente("x","","",10,false,listOf(a,hd,uhd),emptyList(),null,null)
+        assertEquals(hd, pistasMoviles(f,2160).last())
+        assertEquals(hd, pistasMoviles(f,1080) { true }.last())
+        assertEquals(uhd, pistasMoviles(f,2160) { true }.last())
+    }
+
     @Test fun rechazoDeSegmento() {
         assertEquals(FalloFuente.URL_CADUCADA,FalloFuente.clase(java.io.IOException(ProtocoloInvalido("http_403"))))
         assertNotEquals(FalloFuente.URL_CADUCADA,FalloFuente.clase(ProtocoloInvalido("sin_indice")))

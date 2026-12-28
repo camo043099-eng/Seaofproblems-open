@@ -34,7 +34,7 @@ internal class RelevoVideo(val id: String, private val probarMovil: Boolean) {
 
     fun abrir(ctx: Context, techo: Int?, duracion: Long, vigente: () -> Boolean, aviso: (Int) -> Unit): ResultadoRuta {
         require(id.matches(Regex("[a-zA-Z0-9_-]{11}")))
-        if (probarMovil && (techo == null || techo <= 1080)) {
+        if (probarMovil) {
             movil(ctx, techo, vigente, aviso)?.let { return it }
             if (vigente() && reserva != null) return hls()
         }
@@ -99,7 +99,26 @@ internal class RelevoVideo(val id: String, private val probarMovil: Boolean) {
             agente = PoTokenPropio.userAgentMweb()
             reserva = f.hls?.let { PoTokenPropio.agregarPotSiFalta(it, par.streamingDataPoToken) }
             traza.paso("ficha_ok")
-            val pistas = pistasMoviles(f, techo)
+            val alta = techo != null && techo > 1080
+            if (alta && BuildConfig.DEBUG) Log.i("SopRelevo", "formatosUHD=" +
+                f.pistas.filter { it.alto > 1080 }.map { it.itag to it.alto })
+            val pistas = pistasMoviles(f, techo) { p ->
+                val mime = when {
+                    "av01" in p.mime -> "video/av01"
+                    "vp09" in p.mime -> "video/x-vnd.on2.vp9"
+                    else -> return@pistasMoviles false
+                }
+                android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos.any { codec ->
+                    !codec.isEncoder && android.os.Build.VERSION.SDK_INT >= 29 && codec.isHardwareAccelerated &&
+                        mime in codec.supportedTypes && runCatching {
+                            codec.getCapabilitiesForType(mime).videoCapabilities?.isSizeSupported(p.ancho, p.alto) == true
+                        }.getOrDefault(false)
+                }
+            }
+            if (alta && pistas.last().alto <= 1080) {
+                reserva = null
+                return null
+            }
             val origen = "https://m.youtube.com"
             val red = RedSabr(ResolvedorN.transformarUrl(requireNotNull(f.destinoSabr)), requireNotNull(agente), origen, "$origen/")
             val puente = PuenteSabr(f, pistas, Base64.decode(par.streamingDataPoToken, Base64.URL_SAFE),

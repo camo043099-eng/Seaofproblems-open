@@ -58,7 +58,8 @@ class TandaVideo {
             }
         }
         lateinit var player: ExoPlayer
-        val salida = android.media.ImageReader.newInstance(640, 360, android.graphics.ImageFormat.PRIVATE, 3)
+        val uhd = casos.any { it.endsWith(":2160") }
+        val salida = android.media.ImageReader.newInstance(if (uhd) 3840 else 640, if (uhd) 2160 else 360, android.graphics.ImageFormat.PRIVATE, 3)
         instrumento.runOnMainSync {
             salida.setOnImageAvailableListener({ it.acquireLatestImage()?.close() }, null)
             player = ExoPlayer.Builder(ctx).apply {
@@ -79,6 +80,8 @@ class TandaVideo {
                     var res = ruta.abrir(ctx, techo, 0, { true }, {})
                     var pos = 0L
                     var alto = 0
+                    var ancho = 0
+                    var minuto = false
                     var cuadros = 0
                     var corte = -1L
                     var fin = false
@@ -89,6 +92,7 @@ class TandaVideo {
                         Log.i("SopTanda", "caso=$i ruta=${ruta.paso} desde=$pos")
                         instrumento.runOnMainSync {
                             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                                .setViewportSize(Int.MAX_VALUE, Int.MAX_VALUE, false)
                                 .setMaxVideoSize(Int.MAX_VALUE, techo).setForceHighestSupportedBitrate(true)
                                 .setPreferredAudioLanguage("es").build()
                             player.setMediaItem(item, pos)
@@ -108,8 +112,13 @@ class TandaVideo {
                                     check(pos < corte + 5000)
                                     corte = 0
                                 }
+                                ancho = player.videoFormat?.width ?: ancho
                                 alto = player.videoFormat?.height ?: alto
                                 cuadros = player.videoDecoderCounters?.renderedOutputBufferCount ?: cuadros
+                                if (!minuto && pos >= 61000) {
+                                    minuto = true
+                                    Log.i("SopTanda", "minuto=$i pos=$pos video=${ancho}x$alto cuadros=$cuadros ruta=${ruta.paso}")
+                                }
                                 if (pos >= 125000 || player.playbackState == Player.STATE_ENDED) {
                                     fin = true
                                     causa = if (pos >= 125000) "objetivo" else "fin"
@@ -129,9 +138,9 @@ class TandaVideo {
                         if (!error) break
                         res = ruta.siguiente(ctx, techo, 0, caducada, { true }, {}) ?: break
                     }
-                    Log.i("SopTanda", "resultado=$i pos=$pos alto=$alto cuadros=$cuadros causa=${if(res.ok) causa else res.status} ruta=${ruta.paso}")
+                    Log.i("SopTanda", "resultado=$i pos=$pos ancho=$ancho alto=$alto cuadros=$cuadros causa=${if(res.ok) causa else res.status} ruta=${ruta.paso}")
                     if (probar) check(lanzado.get() && corte == 0L && pos >= 125000 && cuadros > 0 && alto in 1..techo)
-                    if (!probar && i == 0) {
+                    if (!probar && i == 0 && InstrumentationRegistry.getArguments().getString("pausa") != "no") {
                         instrumento.runOnMainSync { player.pause() }
                         Log.i("SopTanda", "pausa")
                         Thread.sleep(15000)

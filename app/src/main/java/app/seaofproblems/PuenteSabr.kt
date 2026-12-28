@@ -48,21 +48,21 @@ internal fun tiemposSabr(init: ByteArray): List<Long> {
     throw ProtocoloInvalido("sin_indice")
 }
 
-internal fun pistasMoviles(f: FichaFuente, techo: Int?): List<PistaFuente> {
+internal fun pistasMoviles(f: FichaFuente, techo: Int?, admiteUhd: (PistaFuente) -> Boolean = { false }): List<PistaFuente> {
     val pistas = f.pistas.filter { it.adaptativa && it.tasa > 0 }
     val audio = pistas.filter { it.mime.startsWith("audio/mp4") && "mp4a" in it.mime }
         .maxWith(compareBy<PistaFuente> { it.idioma?.substringBefore('.')?.substringBefore('-') == "es" }
             .thenBy { it.tasa })
-    val video = pistas.filter { it.mime.startsWith("video/mp4") && "avc1" in it.mime &&
-        it.ancho > 0 && it.alto in 1..(techo ?: Int.MAX_VALUE) }
+    val video = pistas.filter { it.mime.startsWith("video/mp4") && it.ancho > 0 &&
+        it.alto in 1..(techo ?: 1080) && ("avc1" in it.mime || (it.alto > 1080 && admiteUhd(it))) }
         .maxWith(compareBy<PistaFuente> { it.alto }.thenBy { it.tasa })
     return listOf(audio, video)
 }
 
 /** Un par de pistas por sesión. Solo se pide red cuando Media3 consume un segmento. */
 internal class PuenteSabr(
-    private val f: FichaFuente, private val pistas: List<PistaFuente>, private var prueba: ByteArray,
-    private val red: TransporteSabr, private val carpeta: File, private val version: String,
+    private var f: FichaFuente, private val pistas: List<PistaFuente>, private var prueba: ByteArray,
+    private var red: TransporteSabr, private val carpeta: File, private var version: String,
     private var esperando: (Int) -> Unit, private var vigente: () -> Boolean
 ) {
     private val clave = UUID.randomUUID().toString()
@@ -107,13 +107,33 @@ internal class PuenteSabr(
                 if (Thread.currentThread().isInterrupted) throw InterruptedException()
                 ultimoRechazo = ms
                 intentos++
-                val nuevo = PoTokenPropio.parMovil(f.id, TrazaSesion())
-                prueba = Base64.decode(nuevo.streamingDataPoToken, Base64.URL_SAFE)
-                sesion = nueva()
+                renovarSesion()
                 android.util.Log.i("SopRelevo", "renovacion_sabr posMs=$ms intento=$intentos")
             }
         }
         proxima = SystemClock.elapsedRealtime() + sesion.espera
+    }
+
+    // Un visitante nuevo necesita su propia ficha, configuración y destino.
+    private fun renovarSesion() {
+        val traza = TrazaSesion()
+        val par = PoTokenPropio.parMovil(f.id, traza)
+        val ficha = FichaDirecta(traza, true) { _, json ->
+            PoTokenPropio.inyectarEnPlayerRequest(json, par)
+        }.ficha(f.id)
+        comprobarSabr(!ficha.directo && ficha.duracion == f.duracion && pistas.all { p ->
+            ficha.pistas.any { it.itag == p.itag && it.modificado == p.modificado &&
+                it.mime == p.mime && it.etiquetas == p.etiquetas && it.idioma == p.idioma }
+        }, "pista_cambiada")
+        val origen = "https://m.youtube.com"
+        val destino = ResolvedorN.transformarUrl(requireNotNull(ficha.destinoSabr))
+        val nuevaRed = RedSabr(destino, PoTokenPropio.userAgentMweb(), origen, "$origen/")
+        red.close()
+        red = nuevaRed
+        f = ficha
+        version = traza.versionMovil ?: PoTokenPropio.MWEB_CLIENT_VERSION
+        prueba = Base64.decode(par.streamingDataPoToken, Base64.URL_SAFE)
+        sesion = nueva()
     }
 
     fun manifiesto(): Uri {
