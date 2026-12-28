@@ -2,6 +2,9 @@ package app.seaofproblems
 
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Test
+import androidx.media3.datasource.*
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import java.util.concurrent.atomic.AtomicBoolean
 import android.os.SystemClock
 import android.util.Log
 import androidx.media3.common.MediaItem
@@ -11,16 +14,58 @@ import app.seaofproblems.data.Http
 
 /** Prueba explícita con -e casos id:altura,... Sin pantalla, historial ni cambios del volumen del sistema. */
 class TandaVideo {
+    @Test fun diagnosticar() {
+        val id = InstrumentationRegistry.getArguments().getString("diagnostico") ?: return
+        require(id.matches(Regex("[a-zA-Z0-9_-]{11}")))
+        val traza = TrazaSesion()
+        val instrumento = InstrumentationRegistry.getInstrumentation()
+        instrumento.runOnMainSync {
+            val compatible = androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.MULTI_PROFILE)
+            Log.i("SopTanda", "perfilDisponible=$compatible")
+            if (compatible) {
+                val w = android.webkit.WebView(instrumento.targetContext)
+                try {
+                    androidx.webkit.WebViewCompat.setProfile(w, "sop_mweb_anonimo")
+                    Log.i("SopTanda", "perfilAsignado=true")
+                } finally { w.destroy() }
+            }
+        }
+        val ok = runCatching { PoTokenPropio.parMovil(id, traza) }.isSuccess
+        val configurada = !System.getProperty("sop.requestKey").isNullOrBlank()
+        Log.i("SopTanda", "solicitudConfigurada=$configurada token=$ok pasos=${traza.resumen()}")
+        check(ok)
+    }
+
     @Test fun reproducir() {
         val argumentos = InstrumentationRegistry.getArguments().getString("casos") ?: return
         val casos = argumentos.split(",").take(30)
         val instrumento = InstrumentationRegistry.getInstrumentation()
         val ctx = instrumento.targetContext
+        val probar = InstrumentationRegistry.getArguments().getString("rechazo") == "true"
+        require(!probar || casos.size == 1)
+        val cortar = AtomicBoolean()
+        val lanzado = AtomicBoolean()
+        val simulada = DataSource.Factory {
+            val base = DefaultDataSource.Factory(ctx, androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(Http.cliente)).createDataSource()
+            object : DataSource by base {
+                override fun open(spec: DataSpec): Long {
+                    if (spec.uri.scheme == "https" && cortar.get()) {
+                        lanzado.set(true)
+                        Log.i("SopTanda", "403 simulado")
+                        throw HttpDataSource.InvalidResponseCodeException(403, "prueba", null, emptyMap(), spec, ByteArray(0))
+                    }
+                    return base.open(spec)
+                }
+            }
+        }
         lateinit var player: ExoPlayer
         val salida = android.media.ImageReader.newInstance(640, 360, android.graphics.ImageFormat.PRIVATE, 3)
         instrumento.runOnMainSync {
             salida.setOnImageAvailableListener({ it.acquireLatestImage()?.close() }, null)
-            player = ExoPlayer.Builder(ctx).setMediaSourceFactory(Http.fabricaMedios(ctx)).build()
+            player = ExoPlayer.Builder(ctx).apply {
+                if (probar) setLoadControl(androidx.media3.exoplayer.DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(3000, 6000, 1000, 2000).build())
+            }.setMediaSourceFactory(if(probar) DefaultMediaSourceFactory(simulada) else Http.fabricaMedios(ctx)).build()
             player.volume = 0f
             player.setVideoSurface(salida.surface)
         }
@@ -28,7 +73,7 @@ class TandaVideo {
             for ((i, caso) in casos.withIndex()) {
                 val id = caso.substringBefore(":")
                 val techo = caso.substringAfter(":").toInt()
-                val ruta = RelevoVideo(id, probarMovil = true)
+                val ruta = RelevoVideo(id, probarMovil = !probar)
                 val inicio = SystemClock.elapsedRealtime()
                 Log.i("SopTanda", "caso=$i techo=$techo")
                 try {
@@ -36,6 +81,7 @@ class TandaVideo {
                     var pos = 0L
                     var alto = 0
                     var cuadros = 0
+                    var corte = -1L
                     var fin = false
                     var causa = "plazo"
                     while (res.ok && !fin && SystemClock.elapsedRealtime()-inicio < 240000) {
@@ -57,6 +103,12 @@ class TandaVideo {
                             Thread.sleep(1000)
                             instrumento.runOnMainSync {
                                 pos = player.currentPosition
+                                if (probar && pos >= 59000 && corte < 0) cortar.set(true)
+                                if (corte > 0 && player.isPlaying && pos >= corte + 1000) {
+                                    Log.i("SopTanda", "reanudado=$pos corte=$corte alto=${player.videoFormat?.height}")
+                                    check(pos < corte + 5000)
+                                    corte = 0
+                                }
                                 alto = player.videoFormat?.height ?: alto
                                 cuadros = player.videoDecoderCounters?.renderedOutputBufferCount ?: cuadros
                                 if (pos >= 125000 || player.playbackState == Player.STATE_ENDED) {
@@ -66,6 +118,10 @@ class TandaVideo {
                                 player.playerError?.let {
                                     error = true
                                     caducada = FalloFuente.clase(it) == FalloFuente.URL_CADUCADA
+                                    if (caducada && probar) {
+                                        corte = pos
+                                        cortar.set(false)
+                                    }
                                     causa = "error_${it.errorCode}_${FalloFuente.httpDe(it)}"
                                     Log.i("SopTanda", "caso=$i pos=$pos $causa")
                                 }
@@ -75,12 +131,13 @@ class TandaVideo {
                         res = ruta.siguiente(ctx, techo, 0, caducada, { true }, {}) ?: break
                     }
                     Log.i("SopTanda", "resultado=$i pos=$pos alto=$alto cuadros=$cuadros causa=${if(res.ok) causa else res.status} ruta=${ruta.paso}")
-                    if (i == 0) {
+                    if (probar) check(lanzado.get() && corte == 0L && pos >= 125000 && cuadros > 0 && alto in 1..techo)
+                    if (!probar && i == 0) {
                         instrumento.runOnMainSync { player.pause() }
                         Log.i("SopTanda", "pausa")
                         Thread.sleep(15000)
                     }
-                } catch (e: Exception) { Log.i("SopTanda", "resultado=$i fallo=${e.javaClass.simpleName}") }
+                } catch (e: Exception) { if (probar) throw e else Log.i("SopTanda", "resultado=$i fallo=${e.javaClass.simpleName}") }
                 finally { instrumento.runOnMainSync { player.stop(); player.clearMediaItems() } }
             }
         } finally {

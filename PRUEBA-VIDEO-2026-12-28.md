@@ -55,3 +55,22 @@ En `e957dd8` el modo Principal conserva el inicio stock. Auto prueba MWEB anóni
 El relevo de video normal conserva el HLS de la respuesta, prueba el productor y acota el respaldo. Hay pruebas locales de orden, índice variable, selección de audio y altura y clasificación de rechazo. Quedan pendientes un 403 real con verificación de posición, pausa y calidad elegida, la reproducción SABR más allá del minuto, 2160p reales y la validación de interfaz y audio. No se extrapola a Shorts, directos o TV.
 
 Pasaron 353 pruebas JVM sin omisiones. Compiló el código de androidTest. Esta revisión no se instaló para respetar la única actualización de Open solicitada.
+
+## Seguimiento del 28 de diciembre con la revisión posterior instalada
+
+Se actualizó solo Open en el POCO desde `42a3608` con firma coincidente y `adb install -r`. Android conservó la fecha de instalación inicial del 26 de diciembre. SHA-256 del APK debug `6cb89e661cac348b4f8fd11406658752db94f86019a5c51d05e6b2250446eba9`.
+
+### Token MWEB
+
+La asignación del perfil aislado funcionó. Visitante y reto devolvieron HTTP 200. Una sonda temporal confirmó que el WebView sí entregó una respuesta no vacía al callback de intercambio. El proceso Android indicó `solicitudConfigurada=false`. En `PoTokenPropio.intercambiarGenerateIT`, la primera lectura exige la propiedad JVM `sop.requestKey` y lanza una excepción si falta, antes de construir la solicitud de red. El repositorio no contiene un inicializador de esa propiedad. No se leyó ni incorporó ninguna clave privada. No hay evidencia de rechazo del token por el servidor, porque no llegó a emitirse. Las etapas posteriores siguen sin verificar.
+
+El diagnóstico explícito se ejecuta con `-e diagnostico aqz-KE-bpKQ` en TandaVideo y falla si no se genera el par. El ensayo de reproducción normal terminó por respaldo a los 125,305 s en 720p.
+
+### Rechazo de pista
+
+Se inyectó un 403 en la fuente de datos de prueba con Media3 real, sin modificar la red del teléfono. Un único rechazo se recuperó por reintento interno. Para forzar la salida de la pista se limitó el búfer de prueba a 6 s y se rechazaron sus solicitudes HTTPS desde los 59 s de reproducción hasta recibir el error de Media3. Luego se habilitó la red para el relevo. Ejemplo de argumentos para TandaVideo con un solo video por ejecución, `-e rechazo true -e casos aqz-KE-bpKQ:720`.
+
+- `aqz-KE-bpKQ` recibió el error 2004/403 a los 68,101 s. Se pidió HLS de la misma respuesta en ese punto, se observó avance en 69,400 s y terminó la medición en 125,521 s con 720p y 3450 cuadros de la segunda ruta.
+- `aircAruvnKk` recibió el error a los 62,913 s. HLS arrancó desde esa posición, se observó avance en 64,136 s y terminó en 125,823 s con 1080p y 3778 cuadros de la segunda ruta.
+
+En ambos casos transcurrieron unos cinco segundos entre el error y la primera muestra con al menos un segundo de avance. La prueba usa el resolvedor de Open y un ExoPlayer de instrumentación, sin pasar por MainActivity. No verifica continuidad sin pausa, un 403 natural, la recuperación posterior si HLS también falla ni el recorrido de la interfaz.
