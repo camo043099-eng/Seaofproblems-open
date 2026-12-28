@@ -2273,6 +2273,7 @@ class MainActivity : AppCompatActivity() {
 
     @Volatile private var aperturaGen = 0
     private var relevoVideo: RelevoVideo? = null
+    private var relevoEnCurso: RelevoVideo? = null
 
     private fun esperaVideo(gen: Int, segundos: Int) = runOnUiThread {
         if (gen == aperturaGen && !isDestroyed && !isFinishing) {
@@ -3001,7 +3002,7 @@ class MainActivity : AppCompatActivity() {
                 val relevo = idHls?.takeIf {
                     !esShort(item) && it.matches(Regex("[a-zA-Z0-9_-]{11}")) &&
                         modoLab in listOf(LabRutasClientes.ModoLab.PRINCIPAL_VISIONOS, LabRutasClientes.ModoLab.AUTO)
-                }?.let { RelevoVideo(it) }
+                }?.let { RelevoVideo(it, probarMovil = modoLab == LabRutasClientes.ModoLab.AUTO) }
                 var rutaLista = false
                 val mediaItem: MediaItem? = if (modoLab != LabRutasClientes.ModoLab.OFF && idHls != null) {
                     val resLab = relevo?.abrir(applicationContext, alturaEfectiva(), info.duration,
@@ -3026,7 +3027,7 @@ class MainActivity : AppCompatActivity() {
                         }
                         MediaItem.Builder().setUri(resLab.uri).setMimeType(resLab.mimeType).setSubtitleConfigurations(configSubsLab).setMediaId(itemFinal.url).setMediaMetadata(mdLab).build()
                     } else {
-                        avisoLabError = "Ruta ${resLab.ruta.etiqueta}: ${resLab.motivo}"
+                        avisoLabError = "No se pudo abrir el video con la opción elegida."
                         if (modoLab == LabRutasClientes.ModoLab.AUTO || modoLab == LabRutasClientes.ModoLab.PRINCIPAL_VISIONOS) {
                             android.util.Log.i("SopLabRuta", "fallback_base vid=$idHls motivo=${resLab.motivo}")
                             runOnUiThread {
@@ -13816,7 +13817,7 @@ class MainActivity : AppCompatActivity() {
                         construirMediaItem(item, info, prog, alturaEfectiva())
                     }
                     if (nuevo == null || ctl == null) {
-                        resultView.text = if (resLabReload != null && !resLabReload.ok) "Ruta ${resLabReload.ruta.etiqueta}: ${resLabReload.motivo}" else "No se pudo recargar el video"
+                        resultView.text = "No se pudo recargar el video"
                         alFallar?.invoke()
                         return@runOnUiThread
                     }
@@ -14537,7 +14538,10 @@ class MainActivity : AppCompatActivity() {
                     relevo.paso == PasoVideo.HLS || relevo.paso == PasoVideo.PRODUCTOR)) {
                 val gen = aperturaGen
                 val medio = ctl.currentMediaItem ?: return
+                if (relevoEnCurso === relevo) return
+                relevoEnCurso = relevo
                 val pos = ctl.currentPosition.coerceAtLeast(0)
+                val http = FalloFuente.httpDe(error)
                 val techo = hlsFijada?.alto ?: alturaEfectiva()
                 val caducada = clase == FalloFuente.URL_CADUCADA
                 val anterior = relevo.paso
@@ -14554,10 +14558,13 @@ class MainActivity : AppCompatActivity() {
                             { gen == aperturaGen }, { esperaVideo(gen, it) })
                     } catch (_: Exception) { null }
                     runOnUiThread {
+                        if (relevoEnCurso === relevo) relevoEnCurso = null
                         if (isFinishing || isDestroyed || aperturaGen != gen || player !== ctl ||
                             relevoVideo !== relevo || ctl.currentMediaItem != medio) return@runOnUiThread
-                        android.util.Log.i("SopRelevo", "causa=$clase posMs=$pos desde=$anterior hasta=${nuevo?.let { relevo.paso }}")
+                        android.util.Log.i("SopRelevo", "causa=$clase http=$http posMs=$pos desde=$anterior hasta=${nuevo?.let { relevo.paso }}")
                         if (nuevo?.uri == null) {
+                            relevoVideo = null
+                            LabRutasClientes.limpiarEstadoActivo()
                             resultView.text = "No se pudo continuar el video. Inténtalo más tarde."
                             return@runOnUiThread
                         }
@@ -14571,8 +14578,11 @@ class MainActivity : AppCompatActivity() {
                             .clearOverridesOfType(androidx.media3.common.C.TRACK_TYPE_AUDIO)
                         if (techo != null) params.setMaxVideoSize(Int.MAX_VALUE, techo)
                         ctl.trackSelectionParameters = params.build()
+                        val seguir = ctl.playWhenReady
                         ctl.setMediaItem(medio.buildUpon().setUri(nuevo.uri).setMimeType(nuevo.mimeType).build(), pos)
+                        aplicarVelocidadYTono(ctl, velocidadActual)
                         ctl.prepare()
+                        ctl.playWhenReady = seguir
                         resultView.text = ""
                     }
                 }.start()
@@ -14615,7 +14625,7 @@ class MainActivity : AppCompatActivity() {
                             recargarVideo {
                                 if (modoLabErr != LabRutasClientes.ModoLab.OFF && modoLabErr != LabRutasClientes.ModoLab.AUTO && modoLabErr != LabRutasClientes.ModoLab.PRINCIPAL_VISIONOS) {
                                     reportar("ruta laboratorio falló tras reintento")
-                                    resultView.text = "Ruta ${modoLabErr.etiqueta}: 403/rechazo tras renovar visitorData"
+                                    resultView.text = "No se pudo renovar el video. Prueba otra opción."
                                 } else if (!fallbackVideoTrasCaducidad(itRes, inf0, ctl)) {
                                     reportar("sin salida tras reintentar (reintento falló)")
                                     resultView.text = RecuperacionFuente.mensajeErrorFinal(PoTokenPropio.ultimoErrorReal, intentosFrescaVideo)
@@ -16526,6 +16536,8 @@ class MainActivity : AppCompatActivity() {
         if (mediaItem == null) { resultView.text = "No se pudo cambiar la calidad"; return }
         val pos = exoPlayer.currentPosition
         val reproduciendo = exoPlayer.playWhenReady
+        relevoVideo = null
+        LabRutasClientes.limpiarEstadoActivo()
         dashActual = mediaItem.localConfiguration?.mimeType == MimeTypes.APPLICATION_MPD
         exoPlayer.setMediaItem(mediaItem, pos)
         aplicarVelocidadYTono(exoPlayer, velocidadActual)

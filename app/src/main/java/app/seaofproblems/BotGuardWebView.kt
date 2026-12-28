@@ -267,7 +267,7 @@ object BotGuardWebView {
         val atrJson = JSONObject.quote(atrChallenge)
         val html = """
             <!DOCTYPE html><html><head><meta charset="utf-8"></head><body>
-            <script src="$urlSegura" onerror="SopBgAtt.onError('script')"></script>
+            <script src="${android.text.TextUtils.htmlEncode(urlSegura)}" onerror="SopBgAtt.onError('script')"></script>
             <script>
             (function(){
               try{
@@ -388,31 +388,18 @@ object BotGuardWebView {
                     mintLatchRef.get()?.countDown()
                 }
             }
+            val url = android.net.Uri.parse(if (interpreterUrl.startsWith("//")) "https:$interpreterUrl" else interpreterUrl)
+            val host = url.host.orEmpty()
+            require(url.scheme == "https" && url.userInfo == null && url.port in listOf(-1, 443) &&
+                (host == "www.google.com" || host == "www.youtube.com" || host.endsWith(".gstatic.com")))
             val html = construirHtml(interpreterUrl, program, globalName)
             return try {
                 mainHandler.post {
                     try {
-                        val wv = crearWebViewOculto(context.applicationContext, puente, initErrRef, snapshotLatch, userAgent)
-                        // El intérprete se carga sin compartir las cookies del navegador.
-                        wv.webViewClient = object : WebViewClient() {
-                            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): android.webkit.WebResourceResponse {
-                                val url = request.url
-                                val host = url.host.orEmpty()
-                                if (url.scheme == "https" && (host == "www.google.com" || host == "www.youtube.com" ||
-                                        host.endsWith(".gstatic.com")) && request.method == "GET") {
-                                    try {
-                                        val req = okhttp3.Request.Builder().url(url.toString()).header("User-Agent", userAgent).build()
-                                        app.seaofproblems.data.Http.cliente.newCall(req).execute().use { r ->
-                                            if (r.isSuccessful) return android.webkit.WebResourceResponse(
-                                                "application/javascript", "UTF-8", r.peekBody(2097152).byteStream())
-                                        }
-                                    } catch (_: Exception) { }
-                                }
-                                return android.webkit.WebResourceResponse("text/plain", "UTF-8", null)
-                            }
-                        }
+                        val wv = crearWebViewOculto(context.applicationContext, puente, initErrRef,
+                            snapshotLatch, userAgent, aislar = true)
                         webView = wv
-                        wv.loadDataWithBaseURL("https://sop.invalid", html, "text/html", "UTF-8", null)
+                        wv.loadDataWithBaseURL("https://m.youtube.com", html, "text/html", "UTF-8", null)
                     } catch (t: Throwable) {
                         initErrRef.compareAndSet(null, "WebView no disponible: ${t.message ?: t.javaClass.simpleName}")
                         snapshotLatch.countDown()
@@ -444,7 +431,7 @@ object BotGuardWebView {
                 listo = true
                 true
             } catch (t: Throwable) {
-                Log.w(TAG, "AcunadorBotGuard.preparar falló: ${t.message}")
+                Log.w(TAG, "Acuñador no disponible: ${t.javaClass.simpleName}")
                 descartarInterno()
                 false
             }
@@ -516,9 +503,20 @@ object BotGuardWebView {
         puente: Any,
         errorRef: AtomicReference<String?>,
         snapshotLatch: CountDownLatch,
-        userAgentOverride: String? = null
+        userAgentOverride: String? = null,
+        aislar: Boolean = false
     ): WebView {
+        if (aislar) check(androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.MULTI_PROFILE))
         val wv = WebView(appContext)
+        if (aislar) {
+            // Perfil exclusivo sin cuenta. No comparte cookies con los WebView de la interfaz.
+            try {
+                androidx.webkit.WebViewCompat.setProfile(wv, "sop_mweb_anonimo")
+            } catch (e: Exception) {
+                wv.destroy()
+                throw e
+            }
+        }
         wv.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = false

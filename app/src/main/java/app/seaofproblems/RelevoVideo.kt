@@ -12,14 +12,14 @@ import app.seaofproblems.LabRutasClientes.RutaCliente
 internal enum class PasoVideo { MOVIL, HLS, PRODUCTOR, RESPALDO }
 
 internal fun siguientesVideo(actual: PasoVideo, hls: Boolean, caducada: Boolean) = buildList {
-    if (actual == PasoVideo.MOVIL && caducada) add(PasoVideo.MOVIL)
     if (actual != PasoVideo.HLS && hls) add(PasoVideo.HLS)
+    else if (actual == PasoVideo.MOVIL && caducada) add(PasoVideo.MOVIL)
     if (actual != PasoVideo.PRODUCTOR) add(PasoVideo.PRODUCTOR)
     add(PasoVideo.RESPALDO)
 }
 
 /** Se crea por apertura y se descarta al cambiar de vídeo. Nunca se persisten URLs ni pruebas. */
-internal class RelevoVideo(val id: String) {
+internal class RelevoVideo(val id: String, private val probarMovil: Boolean) {
     private val usados = mutableSetOf<PasoVideo>()
     private var reserva: String? = null
     private var agente: String? = null
@@ -34,10 +34,11 @@ internal class RelevoVideo(val id: String) {
 
     fun abrir(ctx: Context, techo: Int?, duracion: Long, vigente: () -> Boolean, aviso: (Int) -> Unit): ResultadoRuta {
         require(id.matches(Regex("[a-zA-Z0-9_-]{11}")))
-        if (techo == null || techo <= 1080) {
+        if (probarMovil && (techo == null || techo <= 1080)) {
             movil(ctx, techo, vigente, aviso)?.let { return it }
             if (vigente() && reserva != null) return hls()
         }
+        if (!vigente()) throw InterruptedException()
         return respaldo(ctx, techo, duracion)
     }
 
@@ -76,8 +77,8 @@ internal class RelevoVideo(val id: String) {
 
     private fun productor(techo: Int?, duracion: Long): ResultadoRuta? {
         val texto = OkHttpDownloader().reintentarProductor(id) ?: return null
-        val p = LabRutasClientes.parsearRespuestaPlayer(texto)
-        if (p.status != "OK") return null
+        val p = try { LabRutasClientes.parsearRespuestaPlayer(texto) } catch (_: Exception) { return null }
+        if (p.status != "OK" || org.json.JSONObject(texto).optJSONObject("videoDetails")?.optString("videoId") != id) return null
         agente = OkHttpDownloader.UA_PRODUCTOR
         paso = PasoVideo.PRODUCTOR
         reserva = p.hlsManifestUrl
@@ -96,7 +97,7 @@ internal class RelevoVideo(val id: String) {
             val f = FichaDirecta(traza, true) { _, json -> PoTokenPropio.inyectarEnPlayerRequest(json, par) }.ficha(id)
             if (f.directo || (f.duracion ?: 0) <= 0) return null
             agente = PoTokenPropio.userAgentMweb()
-            reserva = f.hls
+            reserva = f.hls?.let { PoTokenPropio.agregarPotSiFalta(it, par.streamingDataPoToken) }
             val pistas = pistasMoviles(f, techo)
             val origen = "https://m.youtube.com"
             val red = RedSabr(ResolvedorN.transformarUrl(requireNotNull(f.destinoSabr)), requireNotNull(agente), origen, "$origen/")
@@ -110,7 +111,7 @@ internal class RelevoVideo(val id: String) {
             traza.fallo(e)
             if (BuildConfig.DEBUG) Log.i("SopRelevo", "pasos=" + traza.resumen())
             Log.i("SopRelevo", "movil=$fase")
-            if (fase == "http_403" && !renovada && vigente()) {
+            if (fase in setOf("http_403", "http_410") && reserva == null && !renovada && vigente()) {
                 renovada = true
                 return movil(ctx, techo, vigente, aviso)
             }

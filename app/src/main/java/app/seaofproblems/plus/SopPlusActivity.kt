@@ -2080,16 +2080,15 @@ class SopPlusActivity : AppCompatActivity() {
             setPadding(dp(16), dp(14), dp(16), dp(14))
         }
         rCard.addView(TextView(this).apply {
-            text = "Laboratorio rutas 403"
+            text = "Pruebas de reproducción"
             textSize = 16f
             setTypeface(null, Typeface.BOLD)
             setTextColor(col(R.color.mar_texto))
         })
         rCard.addView(TextView(this).apply {
             text = "Modo activo: ${modoLab.etiqueta}\n" +
-                "visitantes aislados guardados: $nVisitors · TTL 30 días\n" +
-                "Última prueba: ${app.seaofproblems.LabRutasClientes.ultimoResumen}\n" +
-                "Experimental: no promete eliminar el 403. TV_SIMPLY solo se usa con PoToken válido."
+                "Sesiones anónimas guardadas: $nVisitors\n" +
+                "Auto prueba una conexión experimental. Si tarda en abrir, vuelve a Principal."
             textSize = 12.5f
             setTextColor(col(R.color.mar_texto_suave))
             setLineSpacing(dp(2).toFloat(), 1f)
@@ -2140,9 +2139,9 @@ class SopPlusActivity : AppCompatActivity() {
             }
             rCard.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         }
-        rCard.addView(botonSecundario("Rotar visitorData", R.drawable.ic_op_rendimiento) {
+        rCard.addView(botonSecundario("Renovar sesiones anónimas", R.drawable.ic_op_rendimiento) {
             app.seaofproblems.LabRutasClientes.rotarTodosVisitors(this)
-            estadoBanner = "visitorData rotado para todos los clientes."
+            estadoBanner = "Se renovarán las sesiones al reproducir."
             pintar()
         }, LinearLayout.LayoutParams(-1, -2))
         cont.addView(rCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })

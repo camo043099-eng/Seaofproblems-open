@@ -133,13 +133,13 @@ object LabRutasClientes {
     }
 
     enum class ModoLab(val codigo: String, val etiqueta: String) {
-        PRINCIPAL_VISIONOS("visionos_principal", "visionOS principal"),
-        OFF("off", "Base (sin visionOS)"),
-        AUTO("auto", "Auto (4 rutas)"),
-        SOLO_VISIONOS_1_02("visionos_1_02", "visionOS 1.02"),
-        SOLO_TV_DASH("tv_dash", "TV_DASH"),
-        SOLO_TV_SABR("tv_sabr", "TV_SABR"),
-        SOLO_ANDROID_VR_DASH("android_vr_dash", "VR_DASH");
+        PRINCIPAL_VISIONOS("visionos_principal", "Principal"),
+        OFF("off", "Base"),
+        AUTO("auto", "Auto"),
+        SOLO_VISIONOS_1_02("visionos_1_02", "Solo principal"),
+        SOLO_TV_DASH("tv_dash", "TV 1"),
+        SOLO_TV_SABR("tv_sabr", "TV 2"),
+        SOLO_ANDROID_VR_DASH("android_vr_dash", "Alternativa");
 
         companion object {
             fun desde(raw: String?): ModoLab = values().firstOrNull { it.codigo == raw } ?: PRINCIPAL_VISIONOS
@@ -717,6 +717,9 @@ object LabRutasClientes {
                     return ResultadoRuta(ruta, ok = false, motivo = "HTTP $code", httpCode = code, status = "HTTP_$code")
                 }
                 val p = parsearRespuestaPlayer(texto)
+                if (p.status == "OK" && org.json.JSONObject(texto).optJSONObject("videoDetails")
+                        ?.optString("videoId")?.takeIf { it.isNotBlank() }?.let { it != videoId } == true)
+                    return ResultadoRuta(ruta, false, motivo = "Video distinto")
                 if (!p.visitorDataRespuesta.isNullOrBlank() && !ruta.requirePoToken) {
                     asegurarVisitorsCargados(ctx)
                     visitorsMemoria[ruta.name] = VisitorGuardado(p.visitorDataRespuesta, System.currentTimeMillis())

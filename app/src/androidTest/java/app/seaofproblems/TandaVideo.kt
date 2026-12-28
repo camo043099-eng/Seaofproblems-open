@@ -28,7 +28,7 @@ class TandaVideo {
             for ((i, caso) in casos.withIndex()) {
                 val id = caso.substringBefore(":")
                 val techo = caso.substringAfter(":").toInt()
-                val ruta = RelevoVideo(id)
+                val ruta = RelevoVideo(id, probarMovil = true)
                 val inicio = SystemClock.elapsedRealtime()
                 Log.i("SopTanda", "caso=$i techo=$techo")
                 try {

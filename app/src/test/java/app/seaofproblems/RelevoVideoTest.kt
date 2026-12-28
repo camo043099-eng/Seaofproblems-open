@@ -6,10 +6,11 @@ import java.nio.ByteBuffer
 
 class RelevoVideoTest {
     @Test fun ordenAlCaducar() {
-        assertEquals(listOf(PasoVideo.MOVIL, PasoVideo.HLS, PasoVideo.PRODUCTOR, PasoVideo.RESPALDO),
+        assertEquals(listOf(PasoVideo.HLS, PasoVideo.PRODUCTOR, PasoVideo.RESPALDO),
             siguientesVideo(PasoVideo.MOVIL, true, true))
         assertEquals(listOf(PasoVideo.PRODUCTOR, PasoVideo.RESPALDO),
             siguientesVideo(PasoVideo.HLS, true, true))
+        assertEquals(PasoVideo.MOVIL, siguientesVideo(PasoVideo.MOVIL, false, true).first())
         assertEquals(listOf(PasoVideo.RESPALDO), siguientesVideo(PasoVideo.PRODUCTOR, false, false))
     }
 
