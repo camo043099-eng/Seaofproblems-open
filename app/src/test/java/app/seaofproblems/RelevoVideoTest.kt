@@ -5,6 +5,14 @@ import org.junit.Test
 import java.nio.ByteBuffer
 
 class RelevoVideoTest {
+    @Test fun prepararCambioUhdConMargenAcotado() {
+        assertTrue(prepararMasUhd(186773, 188293, 400000, 20, 96))
+        assertFalse(prepararMasUhd(186773, 199000, 400000, 20, 96))
+        assertFalse(prepararMasUhd(186773, 188293, 188500, 20, 96))
+        assertFalse(prepararMasUhd(186773, 188293, 400000, 65, 96))
+        assertFalse(prepararMasUhd(0, 1500, 400000, 0, 96))
+    }
+
     @Test fun edadExplicitaEnRespuestaDeRespaldo() {
         val p = LabRutasClientes.parsearRespuestaPlayer(
             """{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"Inicia sesión y confirma tu edad"}}""")

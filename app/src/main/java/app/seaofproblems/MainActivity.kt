@@ -2288,6 +2288,7 @@ class MainActivity : AppCompatActivity() {
     private var esperandoSegmentos = false
     private var calidadVisible: TextView? = null
     @Volatile private var turnoRecarga = 0
+    private var cambioManualGen: Int? = null
 
     private fun subtitulosVideo(info: StreamInfo): List<MediaItem.SubtitleConfiguration> {
         val subsLab = try { info.subtitles } catch (_: Exception) { emptyList() }
@@ -3020,6 +3021,7 @@ class MainActivity : AppCompatActivity() {
         val modoLab = if (!item.esMusica && !item.esDirecto && (url.contains("youtube.com") || url.contains("youtu.be")))
             LabRutasClientes.modoActivo(this@MainActivity) else LabRutasClientes.ModoLab.OFF
         val idHls = extractVideoId(url)?.takeIf { !item.esMusica && !item.esDirecto && (url.contains("youtube.com") || url.contains("youtu.be")) }
+        val desdeMs = if (!esTv && idHls != null && modoLab.usaMovil()) posicionReanudable(item, consumir = false) else 0L
         val cajaHls = arrayOfNulls<HlsIos.Lista>(1)
         val hiloHls = if (modoLab == LabRutasClientes.ModoLab.OFF && idHls != null && !esShort(item))
             Thread { cajaHls[0] = try { HlsIos.conCache(idHls) } catch (_: Throwable) { null } }.also { it.start() }
@@ -3059,7 +3061,7 @@ class MainActivity : AppCompatActivity() {
                 var rutaLista = false
                 val mediaItem: MediaItem? = if (modoLab != LabRutasClientes.ModoLab.OFF && idHls != null) {
                     val resLab = relevo?.abrir(applicationContext, alturaEfectiva(), info.duration,
-                        { gen == aperturaGen }, { esperaVideo(gen, it) }) ?: LabRutasClientes.resolverVideo(this@MainActivity, idHls, alturaEfectiva(), info.duration)
+                        { gen == aperturaGen }, { esperaVideo(gen, it) }, posicionMs = desdeMs) ?: LabRutasClientes.resolverVideo(this@MainActivity, idHls, alturaEfectiva(), info.duration)
                     if (resLab.ok && resLab.uri != null) {
                         rutaLista = true
                         dashPropioEnUso = resLab.mimeType == MimeTypes.APPLICATION_MPD
@@ -10285,8 +10287,8 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun posicionReanudable(item: ItemLista): Long {
-        inicioEnlace?.let { (u, ms) -> if (u == item.url && ms > 0) { inicioEnlace = null; return ms } }
+    private fun posicionReanudable(item: ItemLista, consumir: Boolean = true): Long {
+        inicioEnlace?.let { (u, ms) -> if (u == item.url && ms > 0) { if (consumir) inicioEnlace = null; return ms } }
         if (item.esMusica) return 0L   // la música siempre abre de cero (como en YouTube Music)
         if (esShort(item)) return 0L   // un Short siempre abre de cero: reanudar en su final lo saltaba al siguiente
         val array = try {
@@ -13846,6 +13848,7 @@ class MainActivity : AppCompatActivity() {
         }
         val genSnap = aperturaGen
         val turno = ++turnoRecarga
+        cambioManualGen = genSnap.takeIf { alturaManual != null && !esTv && relevoVideo != null }
         esperaVideo(genSnap, 0)
         val techo = alturaManual?.let { CelRendimiento.limitarAltura(rendimientoActivo(), it) } ?: alturaEfectiva()
         val pos = c.currentPosition.coerceAtLeast(0L)
@@ -13855,8 +13858,9 @@ class MainActivity : AppCompatActivity() {
         val fmtSnap = formatoFijado
         val audioSnap = audioManualFormato
         val paramsSnap = c.trackSelectionParameters
+        val fichaActual = infoActual?.takeIf { alturaManual != null && relevoVideo != null && !esTv && c.currentMediaItem?.mediaId == item.url }
         resultView.text = "Actualizando reproducción…"
-        synchronized(infoCache) { infoCache.remove(url) }
+        if (fichaActual == null) synchronized(infoCache) { infoCache.remove(url) }
         val modoLab = if (!item.esMusica && !item.esDirecto && (url.contains("youtube.com") || url.contains("youtu.be")))
             LabRutasClientes.modoActivo(this@MainActivity) else LabRutasClientes.ModoLab.OFF
         val idHls = extractVideoId(url)?.takeIf { !item.esMusica && !item.esDirecto && (url.contains("youtube.com") || url.contains("youtu.be")) }
@@ -13868,7 +13872,7 @@ class MainActivity : AppCompatActivity() {
             }.also { it.start() } else null
             try {
                 val relevoNuevo = rutaNormal(idHls, item, modoLab)
-                val info = obtenerInfo(url, true, "renovación", idMovil = relevoNuevo?.id?.takeUnless { esTv })
+                val info = fichaActual ?: obtenerInfo(url, true, "renovación", idMovil = relevoNuevo?.id?.takeUnless { esTv })
                 try { hiloHls?.join(2500) } catch (_: InterruptedException) {}
                 val resLabReload = if (modoLab != LabRutasClientes.ModoLab.OFF && idHls != null) {
                     relevoNuevo?.abrir(applicationContext, techo, info.duration,
@@ -13959,6 +13963,10 @@ class MainActivity : AppCompatActivity() {
                     if (turno != turnoRecarga || isFinishing || isDestroyed || genSnap != aperturaGen || itemActual?.url != item.url) return@runOnUiThread
                     if (alFallar != null) alFallar()
                     else resultView.text = "No se pudo actualizar el video"
+                }
+            } finally {
+                if (alturaManual != null) runOnUiThread {
+                    if (turno == turnoRecarga) cambioManualGen = null
                 }
             }
         }.start()
@@ -14971,10 +14979,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Vigilante de carga prolongada en video y música: pide dirección fresca en el mismo punto y baja calidad en silencio sin saltar pista. */
+    private fun aplazarVigilanciaVideo() { handler.postDelayed(watchdogBuffering, 12_000L) }
+
     private val watchdogBuffering = Runnable {
         val c = player ?: return@Runnable
         val it0 = itemActual ?: return@Runnable
         if (!c.playWhenReady || c.playbackState != Player.STATE_BUFFERING) return@Runnable
+        // Una segunda recarga invalidaría la selección manual que sigue preparando la fuente.
+        if (cambioManualGen == aperturaGen) {
+            aplazarVigilanciaVideo()
+            return@Runnable
+        }
         if (!SinConexion.hayRed(this)) {
             esperandoReproduccion = false; actualizarCargandoReproductor()
             resultView.text = "Se cortó la conexión. Cuando vuelva la red, vuelve a reproducir."

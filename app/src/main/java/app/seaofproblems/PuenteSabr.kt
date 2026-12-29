@@ -11,6 +11,9 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.util.UUID
 
+internal fun prepararMasUhd(pos: Long, fin: Long, duracion: Long, bytes: Long, limite: Long): Boolean =
+    pos > 0 && fin > pos && fin - pos < 12000 && fin + 500 < duracion && bytes <= limite / 2
+
 /** El índice ISO-BMFF proporciona tiempos reales, incluso para audio de duración variable. */
 internal fun tiemposSabr(init: ByteArray): List<Long> {
     val b = ByteBuffer.wrap(init)
@@ -177,6 +180,19 @@ internal class PuenteSabr(
             // Al cambiar de calidad, no anunciar intervalos del inicio como contiguos al punto actual.
             pedir(posicionMs)
         }
+        // Mantener la fuente anterior jugando mientras se prepara margen para las dos pistas.
+        if (uhd && posicionMs > 0) {
+            var extras = 0
+            while (extras < 2 && sesion.espera == 0L && vigente() &&
+                prepararMasUhd(posicionMs, sesion.hasta(), (f.duracion ?: 0L) * 1000,
+                    partes.values.sumOf { it.capacity().toLong() }, limite)) {
+                val anterior = sesion.hasta()
+                pedir(posicionMs)
+                extras++
+                if (sesion.hasta() <= anterior) break
+            }
+            if (BuildConfig.DEBUG) android.util.Log.i("SopVideo", "preparada pos=$posicionMs hasta=${sesion.hasta()} extras=$extras")
+        }
         val xml = buildString {
             append("""<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT${f.duracion}S" minBufferTime="PT2S"><Period>""")
             for (p in pistas) {
@@ -229,6 +245,8 @@ internal class PuenteSabr(
             try {
                 return FuenteSegmento(puente.leer(uri))
             } catch (e: Exception) {
+                if (BuildConfig.DEBUG) android.util.Log.i("SopRelevo",
+                    "segmento fase=${(e as? ProtocoloInvalido)?.fase ?: e.javaClass.simpleName} ms=${uri.lastPathSegment?.toLongOrNull()}")
                 throw IOException("Segmento no disponible", e)
             }
         }
