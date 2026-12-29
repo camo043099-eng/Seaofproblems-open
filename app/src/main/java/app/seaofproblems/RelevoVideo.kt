@@ -29,6 +29,8 @@ internal class RelevoVideo(val id: String, private val probarMovil: Boolean) {
     var paso = PasoVideo.MOVIL
         private set
     private var renovada = false
+    var requiereVerificarEdad = false
+        private set
     @Volatile var alturasMoviles: List<Int> = emptyList()
         private set
     @Volatile var alturasReserva: List<Int>? = null
@@ -64,7 +66,7 @@ internal class RelevoVideo(val id: String, private val probarMovil: Boolean) {
         return respaldo(ctx, techo, duracion)
     }
 
-    fun siguiente(ctx: Context, techo: Int?, duracion: Long, caducada: Boolean,
+    fun siguiente(ctx: Context, techo: Int?, duracion: Long, caducada: Boolean, posicionMs: Long,
                   vigente: () -> Boolean, aviso: (Int) -> Unit): ResultadoRuta? {
         for (p in siguientesVideo(paso, reserva != null, caducada && !renovada)) {
             if (!vigente()) break
@@ -72,7 +74,7 @@ internal class RelevoVideo(val id: String, private val probarMovil: Boolean) {
             val res = when (p) {
                 PasoVideo.MOVIL -> {
                     renovada = true
-                    movil(ctx, techo, vigente, aviso)
+                    movil(ctx, techo, vigente, aviso, posicionMs)
                 }
                 PasoVideo.HLS -> hls()
                 PasoVideo.PRODUCTOR -> productor(techo, duracion)
@@ -89,6 +91,7 @@ internal class RelevoVideo(val id: String, private val probarMovil: Boolean) {
         val res = LabRutasClientes.respaldoMovil(ctx, id, techo, duracion)
         reserva = res.hlsReserva
         if (res.ok) alturasReserva = res.alturas
+        else if (requiereEdad(res.status, res.motivo)) requiereVerificarEdad = true
         return res
     }
 
@@ -177,6 +180,7 @@ internal class RelevoVideo(val id: String, private val probarMovil: Boolean) {
             paso = PasoVideo.MOVIL
             return ResultadoRuta(RutaCliente.VISIONOS_1_02, true, uri, MimeTypes.APPLICATION_MPD)
         } catch (e: Exception) {
+            if (e is RechazoFuente && e.porEdad) requiereVerificarEdad = true
             val fase = (e as? ProtocoloInvalido)?.fase ?: e.javaClass.simpleName
             traza.fallo(e)
             if (BuildConfig.DEBUG) Log.i("SopRelevo", "pasos=" + traza.resumen())

@@ -5,6 +5,27 @@ import org.junit.Test
 import java.nio.ByteBuffer
 
 class RelevoVideoTest {
+    @Test fun edadExplicitaEnRespuestaDeRespaldo() {
+        val p = LabRutasClientes.parsearRespuestaPlayer(
+            """{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"Inicia sesión y confirma tu edad"}}""")
+        assertTrue(requiereEdad(p.status, p.motivo.orEmpty()))
+        assertEquals("Este video requiere verificar la edad", AVISO_EDAD)
+    }
+
+    @Test fun edadExplicitaEnMovil() {
+        val rechazo = assertThrows(RechazoFuente::class.java) {
+            Fichas.leer("a", """{"playabilityStatus":{"status":"AGE_CHECK_REQUIRED"}}""")
+        }
+        assertTrue(rechazo.porEdad)
+        assertTrue(requiereEdad("LOGIN_REQUIRED", "Sign in to confirm your age"))
+    }
+
+    @Test fun noConfundeEdadConOtrosRechazos() {
+        for (motivo in listOf("", "Video privado", "Confirma que no eres un bot"))
+            assertFalse(requiereEdad("LOGIN_REQUIRED", motivo))
+        assertFalse(requiereEdad("OK", "confirma tu edad"))
+    }
+
     @Test fun menuSoloMuestraAlturasOfrecidas() {
         assertEquals(listOf(1080,720,480,360,144), alturasDeVideo(listOf(720,480,360,144),listOf(1080,720,480),720,2160))
         assertEquals(listOf(720,360,144), alturasDeVideo(listOf(720,360,144),emptyList(),360,2160))

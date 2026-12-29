@@ -17,7 +17,17 @@ internal class FichaFuente(val id:String, val titulo:String, val autor:String, v
 internal fun interface FuentePrincipal {
     fun ficha(id:String):FichaFuente
 }
-internal class RechazoFuente : IOException("La fuente no permite reproducir este contenido")
+internal const val AVISO_EDAD = "Este video requiere verificar la edad"
+
+internal fun requiereEdad(estado: String, motivo: String): Boolean {
+    if (estado == "AGE_CHECK_REQUIRED" || estado == "AGE_VERIFICATION_REQUIRED") return true
+    if (estado !in setOf("LOGIN_REQUIRED", "UNPLAYABLE", "CONTENT_CHECK_REQUIRED")) return false
+    val texto = motivo.lowercase()
+    return listOf("confirma tu edad", "confirmar tu edad", "verifica tu edad", "verificar tu edad",
+        "confirm your age", "verify your age").any { it in texto }
+}
+
+internal class RechazoFuente(val porEdad: Boolean = false) : IOException("La fuente no permite reproducir este contenido")
 internal class FichaIncompleta : IOException("La fuente devolvió información incompleta")
 
 internal object Fichas {
@@ -25,7 +35,8 @@ internal object Fichas {
         val r=try { JSONObject(texto) } catch (_:org.json.JSONException) { throw FichaIncompleta() }
         val estado=r.optJSONObject("playabilityStatus")?.optString("status").orEmpty()
         if(estado.isBlank()) throw FichaIncompleta()
-        if(estado!="OK") throw RechazoFuente()
+        if(estado!="OK") throw RechazoFuente(requiereEdad(estado,
+            r.optJSONObject("playabilityStatus")?.optString("reason").orEmpty()))
         val v=r.optJSONObject("videoDetails") ?: throw FichaIncompleta()
         if(v.optString("videoId")!=id || v.optString("title").isBlank()) throw FichaIncompleta()
         val s=r.optJSONObject("streamingData")

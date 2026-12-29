@@ -3071,6 +3071,7 @@ class MainActivity : AppCompatActivity() {
                             .build()
                         MediaItem.Builder().setUri(resLab.uri).setMimeType(resLab.mimeType).setSubtitleConfigurations(subtitulosVideo(info)).setMediaId(itemFinal.url).setMediaMetadata(mdLab).build()
                     } else {
+                        if (!esTv && relevo?.requiereVerificarEdad == true) throw RechazoFuente(porEdad = true)
                         avisoLabError = "No se pudo abrir el video con la opción elegida."
                         if (modoLab == LabRutasClientes.ModoLab.AUTO || modoLab == LabRutasClientes.ModoLab.PRINCIPAL_VISIONOS) {
                             android.util.Log.i("SopLabRuta", "fallback_base vid=$idHls motivo=${resLab.motivo}")
@@ -3232,6 +3233,10 @@ class MainActivity : AppCompatActivity() {
                     val marcaProgramado = (item.fechaTexto ?: "").lowercase().let { it.contains("program") || it.contains("estren") || it.contains("scheduled") || it.contains("premiere") }
                     val programado = !item.esMusica && error !is java.io.IOException &&
                         (m.contains("will begin") || m.contains("premiere") || m.contains("scheduled") || m.contains("upcoming") || m.contains("begin") || item.esDirecto || marcaProgramado)
+                    if (error is RechazoFuente && error.porEdad) {
+                        ofrecerReintento(item, turno, AVISO_EDAD)
+                        return@runOnUiThread
+                    }
                     val msg = sc ?: if (programado) "Aún no empieza" else "Este video no se pudo reproducir"
                     // Antes del aviso de error se consulta a la fuente: un directo programado con hora tiene su pantalla de espera; lo demás (borrado, privado…) conserva su aviso
                     resolverAperturaFallida(item, turno, aperturaGen, msg, error, false)
@@ -13868,6 +13873,10 @@ class MainActivity : AppCompatActivity() {
                     reintentoProgresivo = false
                     musicaProbadas.clear()
                     val nuevo = if (resLabReload != null) {
+                        if (!esTv && !resLabReload.ok && relevoNuevo?.requiereVerificarEdad == true) {
+                            resultView.text = AVISO_EDAD
+                            return@runOnUiThread
+                        }
                         if (resLabReload.ok && resLabReload.uri != null) {
                             dashPropioEnUso = resLabReload.mimeType == MimeTypes.APPLICATION_MPD
                             hlsAutoEnUso = false
@@ -14638,7 +14647,7 @@ class MainActivity : AppCompatActivity() {
                             if (anterior == PasoVideo.RESPALDO) LabRutasClientes.alRecibirError403(
                                 applicationContext, LabRutasClientes.RutaCliente.VISIONOS_1_02, pos, "caducada")
                         }
-                        relevo.siguiente(applicationContext, techo, inf0?.duration ?: it0.duracionSeg, caducada,
+                        relevo.siguiente(applicationContext, techo, inf0?.duration ?: it0.duracionSeg, caducada, pos,
                             { gen == aperturaGen }, { esperaVideo(gen, it) })
                     } catch (_: Exception) { null }
                     runOnUiThread {
@@ -14649,7 +14658,7 @@ class MainActivity : AppCompatActivity() {
                         if (nuevo?.uri == null) {
                             relevoVideo = null
                             LabRutasClientes.limpiarEstadoActivo()
-                            resultView.text = "No se pudo continuar el video. Inténtalo más tarde."
+                            resultView.text = if (!esTv && relevo.requiereVerificarEdad) AVISO_EDAD else "No se pudo continuar el video. Inténtalo más tarde."
                             return@runOnUiThread
                         }
                         relevo.activar()

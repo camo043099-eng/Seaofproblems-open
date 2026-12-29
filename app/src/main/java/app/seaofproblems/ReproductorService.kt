@@ -184,6 +184,14 @@ class ReproductorService : MediaLibraryService() {
             }
             override fun onPlaybackStateChanged(playbackState: Int) = medir("estado=$playbackState")
             override fun onRenderedFirstFrame() = medir("cuadro")
+            override fun onPositionDiscontinuity(
+                oldPosition: androidx.media3.common.Player.PositionInfo,
+                newPosition: androidx.media3.common.Player.PositionInfo,
+                reason: Int
+            ) {
+                if (exoPlayer.videoFormat != null || exoPlayer.videoSize.height > 0)
+                    medir("salto motivo=$reason antes=${oldPosition.positionMs} despues=${newPosition.positionMs}")
+            }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = medir("play=$playWhenReady")
             override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) = medir("alto=${videoSize.height}")
         })
