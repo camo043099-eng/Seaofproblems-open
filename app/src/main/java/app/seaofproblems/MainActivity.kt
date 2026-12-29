@@ -2644,6 +2644,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         val gen = ++aperturaGen
+        terminarTransicionVideo()
         esperaVideo(gen, 0)
         pintarCalidadReal(0)
         if (BuildConfig.DEBUG && !item.esMusica) android.util.Log.i("SopVideo", "abrir gen=$gen techo=${alturaEfectiva()}")
@@ -10149,7 +10150,28 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private var inicioTransicionVideo: Long? = null
+
+    // Solo durante el reemplazo de la fuente del mismo video. No retener una imagen entre videos.
+    private fun prepararTransicionVideo(ctl: Player, siguiente: MediaItem) {
+        if (esTv || !::playerView.isInitialized || relevoVideo == null ||
+            itemActual?.esMusica != false || siguiente.mediaId.isBlank() ||
+            ctl.currentMediaItem?.mediaId != siguiente.mediaId || itemActual?.url != siguiente.mediaId) return
+        playerView.setKeepContentOnPlayerReset(true)
+        inicioTransicionVideo = android.os.SystemClock.elapsedRealtime()
+        if (BuildConfig.DEBUG) android.util.Log.i("SopVideo", "transicion posMs=${ctl.currentPosition} ruta=${relevoVideo?.paso}")
+    }
+
+    private fun terminarTransicionVideo(cuadro: Boolean = false) {
+        val inicio = inicioTransicionVideo ?: return
+        inicioTransicionVideo = null
+        playerView.setKeepContentOnPlayerReset(false)
+        if (BuildConfig.DEBUG && cuadro) android.util.Log.i("SopVideo",
+            "transicion_cuadro ms=${android.os.SystemClock.elapsedRealtime() - inicio} posMs=${player?.currentPosition}")
+    }
+
     private fun descartarReproduccion(restaurarFoco: Boolean = true) {
+        terminarTransicionVideo()
         marcarColaCerrada()
         guardarPosicionActual()
         if (EnsayoOficial.activo()) EnsayoOficial.cerrar(if (::playerView.isInitialized) playerView else null, playerViewBase)
@@ -13923,7 +13945,10 @@ class MainActivity : AppCompatActivity() {
                     // Un manifiesto nuevo de directo tiene otra ventana de tiempo.
                     if (BuildConfig.ENSAYO_OFICIAL && EnsayoOficial.disponible() && directoActualizadoGen == genSnap &&
                         !item.esMusica && esDirectoActual()) ctl.setMediaItem(nuevo)
-                    else ctl.setMediaItem(nuevo, if (relevoVideo != null) ctl.currentPosition.coerceAtLeast(0L) else pos)
+                    else {
+                        prepararTransicionVideo(ctl, nuevo)
+                        ctl.setMediaItem(nuevo, if (relevoVideo != null) ctl.currentPosition.coerceAtLeast(0L) else pos)
+                    }
                     aplicarVelocidadYTono(ctl, velSnap)
                     ctl.prepare()
                     ctl.playWhenReady = continuar
@@ -14543,6 +14568,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         override fun onRenderedFirstFrame() {
+            terminarTransicionVideo(cuadro = true)
             pintarCalidadReal(player?.videoSize?.height ?: 0)
             ivCargandoVideo.visibility = View.GONE
             esperandoReproduccion = false
@@ -14656,6 +14682,7 @@ class MainActivity : AppCompatActivity() {
                             relevoVideo !== relevo || ctl.currentMediaItem != medio) return@runOnUiThread
                         android.util.Log.i("SopRelevo", "causa=$clase http=$http posMs=$pos desde=$anterior hasta=${nuevo?.let { relevo.paso }}")
                         if (nuevo?.uri == null) {
+                            terminarTransicionVideo()
                             relevoVideo = null
                             LabRutasClientes.limpiarEstadoActivo()
                             resultView.text = if (!esTv && relevo.requiereVerificarEdad) AVISO_EDAD else "No se pudo continuar el video. Inténtalo más tarde."
@@ -14672,7 +14699,9 @@ class MainActivity : AppCompatActivity() {
                         if (techo != null) params.setMaxVideoSize(Int.MAX_VALUE, techo)
                         ctl.trackSelectionParameters = params.build()
                         val seguir = ctl.playWhenReady
-                        ctl.setMediaItem(medio.buildUpon().setUri(nuevo.uri).setMimeType(nuevo.mimeType).build(), pos)
+                        val reemplazo = medio.buildUpon().setUri(nuevo.uri).setMimeType(nuevo.mimeType).build()
+                        prepararTransicionVideo(ctl, reemplazo)
+                        ctl.setMediaItem(reemplazo, pos)
                         aplicarVelocidadYTono(ctl, velocidadActual)
                         ctl.prepare()
                         ctl.playWhenReady = seguir
