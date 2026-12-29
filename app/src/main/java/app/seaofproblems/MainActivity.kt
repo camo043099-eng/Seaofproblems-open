@@ -2218,7 +2218,7 @@ class MainActivity : AppCompatActivity() {
         return obtenerInfo(destino)
     }
 
-    private fun obtenerInfo(url: String, forzar: Boolean = false, fase: String? = "recomendaciones"): StreamInfo {
+    private fun obtenerInfo(url: String, forzar: Boolean = false, fase: String? = "recomendaciones", idMovil: String? = null): StreamInfo {
         if (!forzar) {
             synchronized(infoCache) {
                 infoCache[url]?.let { if (System.currentTimeMillis() - it.horaMs < infoTtlMs) return it.info }
@@ -2230,14 +2230,26 @@ class MainActivity : AppCompatActivity() {
         // 2026-12-18 (Luchi): la extracción falló dos veces seguidas y los videos no cargaban. Un fallo
         // transitorio del extractor se reintenta una vez tras una espera corta antes de rendirse; lo no
         // disponible o bloqueado por región no se reintenta (no va a cambiar en 600 ms).
+        var parcial = false
+        fun extraer(): StreamInfo {
+            val servicio = Sitios.servicioDe(url)
+            if (idMovil == null) return StreamInfo.getInfo(servicio, url)
+            val extractor = servicio.getStreamExtractor(url)
+            return infoVideoMovil({ StreamInfo.getInfo(extractor) }) {
+                extractor.metadatosVideo(idMovil, url)?.also {
+                    parcial = true
+                    if (BuildConfig.DEBUG) android.util.Log.i("SopVideo", "info=sin_pistas consultar_movil")
+                }
+            }
+        }
         val info = try {
             try {
-                StreamInfo.getInfo(Sitios.servicioDe(url), url)
+                extraer()
             } catch (e1: Exception) {
                 if (e1 is org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException) throw e1
                 if (RecuperacionFuente.esRechazoFuente(e1)) PoTokenPropio.alRecibir403(extractVideoId(url))
                 Thread.sleep(600)
-                StreamInfo.getInfo(Sitios.servicioDe(url), url).also {
+                extraer().also {
                     if (fase == null) anotarFalloParaActualizar(e1, "extracción de apertura", "recuperada al segundo intento", false)
                 }
             }
@@ -2248,7 +2260,8 @@ class MainActivity : AppCompatActivity() {
             throw e
         }
         try { info.errors?.forEach { android.util.Log.w("Extraccion", "error parcial: ${it.javaClass.simpleName}") } } catch (_: Throwable) {}
-        synchronized(infoCache) { infoCache[url] = EntradaInfo(info, System.currentTimeMillis()) }
+        // Las descargas y vistas previas necesitan una ficha completa.
+        if (!parcial) synchronized(infoCache) { infoCache[url] = EntradaInfo(info, System.currentTimeMillis()) }
         return info
     }
 
@@ -3016,8 +3029,9 @@ class MainActivity : AppCompatActivity() {
                     Uri.parse(url).host in setOf("www.youtube.com","youtube.com","music.youtube.com","youtu.be"))
                     extractVideoId(url)?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{11}")) } else null
                 val ensayo = idPrueba?.let { EnsayoPropio.abrir(externalCacheDir,"ficha") }
+                val relevo = rutaNormal(idHls, item, modoLab)
                 fun estable() = try {
-                    obtenerInfo(url, fase = null)
+                    obtenerInfo(url, fase = null, idMovil = relevo?.id?.takeUnless { esTv })
                 } catch (e: Exception) {
                     if (BuildConfig.DEBUG && !item.esMusica) android.util.Log.i("SopVideo",
                         "fallo gen=$gen etapa=info causas=" + generateSequence<Throwable>(e) { it.cause }
@@ -3041,7 +3055,6 @@ class MainActivity : AppCompatActivity() {
                 if (item.esMusica) android.util.Log.d("Caratulas", "PORTADA ancho=${ladoPortadaPx()}px candidatas=${info.thumbnails.map { "${it.width}x${it.height}" }} elegida=${info.thumbnails.firstOrNull { it.url == portadaMejor }?.let { "${it.width}x${it.height}" }} fila=${item.miniaturaUrl?.let { u -> info.thumbnails.firstOrNull { it.url == u }?.let { "${it.width}x${it.height}" } }}")
                 val itemFinal = if (portadaMejor != null && portadaMejor != item.miniaturaUrl) item.copy(miniaturaUrl = portadaMejor) else item
                 var avisoLabError: String? = null
-                val relevo = rutaNormal(idHls, item, modoLab)
                 var rutaLista = false
                 val mediaItem: MediaItem? = if (modoLab != LabRutasClientes.ModoLab.OFF && idHls != null) {
                     val resLab = relevo?.abrir(applicationContext, alturaEfectiva(), info.duration,
@@ -13827,9 +13840,9 @@ class MainActivity : AppCompatActivity() {
                 cajaHls[0] = try { HlsIos.conCache(idHls) } catch (_: Throwable) { null }
             }.also { it.start() } else null
             try {
-                val info = obtenerInfo(url, true, "renovación")
-                try { hiloHls?.join(2500) } catch (_: InterruptedException) {}
                 val relevoNuevo = rutaNormal(idHls, item, modoLab)
+                val info = obtenerInfo(url, true, "renovación", idMovil = relevoNuevo?.id?.takeUnless { esTv })
+                try { hiloHls?.join(2500) } catch (_: InterruptedException) {}
                 val resLabReload = if (modoLab != LabRutasClientes.ModoLab.OFF && idHls != null) {
                     relevoNuevo?.abrir(applicationContext, techo, info.duration,
                         { genSnap == aperturaGen && turno == turnoRecarga },
